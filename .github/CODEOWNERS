@@ -1,0 +1,10 @@
+# Placeholder handles require confirmation; @TODO-zeyad, @TODO-hager, @TODO-abdo
+
+/.github/ @TODO-zeyad
+/terraform/environments/ @TODO-zeyad
+/terraform/modules/foundation/ @TODO-zeyad
+/terraform/modules/data/ @TODO-abdo
+/terraform/modules/tasks/ @TODO-abdo
+/terraform/modules/compute/ @TODO-hager
+/terraform/modules/monitoring/ @TODO-abdo
+/docs/ @TODO-zeyad

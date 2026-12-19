@@ -1,13 +1,22 @@
 # infra
 
-How our cloud is set up: Google Cloud, Supabase, Cloudflare R2 and DNS, Redis, Cloud Tasks, Modal, uptime checks, and deploys across repos.
+Terraform and deployment automation for Tagwuid infrastructure.
 
-One note per service: what was created, where, with which settings, and how to redo it. Terraform modules and environment wiring live in [terraform/](./terraform/).
+- GCP is the compute and data platform in `tagwuid-dev` and future `tagwuid-prod`.
+- Cloudflare R2 provides object storage and CDN delivery.
+- Cloud SQL is the application database; Supabase remains an authentication provider for the MVP.
+- `live` code lives in the `ai` repository and is deployed centrally from this repository.
 
-See the [reserved domain decision](./docs/decisions/domain.md) for the CDN domain, DNS ownership, and future-host proposals.
+The proposed repository layout, ownership boundaries, decisions, and dependency order are documented in the team plan. Terraform modules and environment wiring live in [`terraform/`](./terraform/).
+
+See the [reserved domain decision](./docs/decisions/domain.md) for the CDN domain and DNS ownership.
 
 ## Never commit secrets
 
-This repo is public. Write down **where** a secret is stored (Google Secret Manager, Modal, GitHub secrets), never its value.
+This repository is public. Store secret values only in Google Secret Manager or GitHub Actions secrets. Commit secret names and IAM relationships, never values, `.tfstate`, `.terraform/`, or secret `.tfvars` files.
+
+## Manual preflight
+
+Run [`scripts/preflight.sh`](./scripts/preflight.sh) locally before the first infrastructure bootstrap. It performs only read-only checks and does not change GCP resources.
 
 Part of [Tagwuid](https://github.com/Tagwuid). How we work: [CONTRIBUTING](https://github.com/Tagwuid/.github/blob/main/CONTRIBUTING.md).
