@@ -1,0 +1,16 @@
+name: terraform-pr
+
+on:
+  pull_request:
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/**'
+      - 'scripts/**'
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  terraform:
+    uses: ./.github/workflows/reusable-terraform.yml
