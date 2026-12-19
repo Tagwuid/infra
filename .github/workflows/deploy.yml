@@ -1,0 +1,138 @@
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'Cloud Run service'
+        required: true
+        type: choice
+        options: [api, worker, ml, live]
+      image_sha:
+        description: 'Short commit SHA image tag'
+        required: true
+        type: string
+      health_path:
+        description: 'TODO-CONFIRM health endpoint path'
+        required: true
+        default: '/TODO-CONFIRM'
+        type: string
+      rollback_revision:
+        description: 'Optional previous revision name for manual rollback'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.service }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.map.outputs.image }}
+    steps:
+      - name: UNTESTED until Hager H2/H8 exist
+        run: echo "Z12 draft: Hager Cloud Run modules and image build/push workflows are not present yet."
+
+      - name: Validate short SHA
+        run: test "${{ inputs.image_sha }}" != "latest" && echo "${{ inputs.image_sha }}" | grep -Eq '^[0-9a-fA-F]{7,12}$'
+
+      - name: Map service to image repository
+        id: map
+        shell: bash
+        run: |
+          case "${{ inputs.service }}" in
+            api|worker) echo "image=europe-west1-docker.pkg.dev/tagwuid-dev/containers/backend:${{ inputs.image_sha }}" >> "$GITHUB_OUTPUT";;
+            ml) echo "image=europe-west1-docker.pkg.dev/tagwuid-dev/containers/ai:${{ inputs.image_sha }}" >> "$GITHUB_OUTPUT";;
+            live) echo "image=europe-west1-docker.pkg.dev/tagwuid-dev/containers/live:${{ inputs.image_sha }}" >> "$GITHUB_OUTPUT";;
+          esac
+
+  deploy:
+    if: inputs.rollback_revision == ''
+    runs-on: ubuntu-latest
+    needs: validate
+    environment: dev
+    steps:
+      - name: Require deploy WIF variables
+        if: ${{ vars.WIF_PROVIDER_NAME == '' || vars.DEPLOY_SERVICE_ACCOUNT == '' }}
+        run: |
+          echo "Deploy WIF variables are missing: WIF_PROVIDER_NAME and DEPLOY_SERVICE_ACCOUNT."
+          exit 1
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER_NAME }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c102b
+        with:
+          project_id: tagwuid-dev
+
+      - name: Record previous revision
+        id: previous
+        run: |
+          previous=$(gcloud run services describe "${{ inputs.service }}" --region=europe-west1 --format='value(status.traffic[0].revisionName)' 2>/dev/null || true)
+          echo "revision=$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy new revision with no traffic
+        run: |
+          gcloud run deploy "${{ inputs.service }}" \
+            --region=europe-west1 \
+            --image="${{ needs.validate.outputs.image }}" \
+            --no-traffic \
+            --tag="sha-${{ inputs.image_sha }}"
+
+      - name: Health check tagged revision
+        env:
+          HEALTH_PATH: ${{ inputs.health_path }}
+        run: |
+          service_url=$(gcloud run services describe "${{ inputs.service }}" --region=europe-west1 --format='value(status.url)')
+          revision_url="$(gcloud run services describe "${{ inputs.service }}" --region=europe-west1 --format='json' | jq -r --arg tag "sha-${{ inputs.image_sha }}" '.status.traffic[]? | select(.tag==$tag) | .url')"
+          test -n "$revision_url"
+          token=$(gcloud auth print-identity-token)
+          curl --fail --show-error --location --max-time 30 \
+            -H "Authorization: Bearer $token" \
+            "${revision_url}${HEALTH_PATH}"
+
+      - name: Shift traffic
+        run: |
+          gcloud run services update-traffic "${{ inputs.service }}" \
+            --region=europe-west1 \
+            --to-tags="sha-${{ inputs.image_sha }}=100"
+
+      - name: Record rollout
+        run: |
+          echo "Previous revision: ${{ steps.previous.outputs.revision }}"
+          echo "New revision: sha-${{ inputs.image_sha }}"
+
+  rollback:
+    if: inputs.rollback_revision != ''
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: Require deploy WIF variables
+        if: ${{ vars.WIF_PROVIDER_NAME == '' || vars.DEPLOY_SERVICE_ACCOUNT == '' }}
+        run: |
+          echo "Deploy WIF variables are missing: WIF_PROVIDER_NAME and DEPLOY_SERVICE_ACCOUNT."
+          exit 1
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER_NAME }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c102b
+        with:
+          project_id: tagwuid-dev
+
+      - name: Shift traffic to previous revision
+        run: |
+          gcloud run services update-traffic "${{ inputs.service }}" \
+            --region=europe-west1 \
+            --to-revisions="${{ inputs.rollback_revision }}=100"
