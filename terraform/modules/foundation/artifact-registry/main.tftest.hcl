@@ -25,4 +25,9 @@ run "registry_policy" {
     condition     = google_artifact_registry_repository_iam_member.ci_writer.role == "roles/artifactregistry.writer"
     error_message = "Only Artifact Registry writer access must be granted to sa-ci."
   }
+
+  assert {
+    condition     = google_artifact_registry_repository.containers.docker_config[0].immutable_tags == true
+    error_message = "Docker tags must be immutable."
+  }
 }
