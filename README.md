@@ -11,3 +11,7 @@ See the [reserved domain decision](./docs/decisions/domain.md) for the CDN domai
 This repo is public. Write down **where** a secret is stored (Google Secret Manager, Modal, GitHub secrets), never its value.
 
 Part of [Tagwuid](https://github.com/Tagwuid). How we work: [CONTRIBUTING](https://github.com/Tagwuid/.github/blob/main/CONTRIBUTING.md).
+
+## Repository status and next steps
+
+For the complete task inventory, completed work, blockers, manual prerequisites, and end-to-end validation sequence, see [Repository Status, Required Work, and End-to-End Validation](./docs/operations/repository-status.md).
