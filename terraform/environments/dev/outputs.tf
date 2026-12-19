@@ -87,3 +87,28 @@ output "cdn_url" {
   description = "HTTPS URL for public R2 CDN delivery."
   value       = module.cdn.public_url
 }
+
+output "service_account_emails" {
+  description = "Map of all Tagwuid service-account emails."
+  value       = module.service_accounts.service_account_emails
+}
+
+output "database_url_secret_id" {
+  description = "Secret Manager ID for DATABASE_URL."
+  value       = module.secrets.database_url_secret_id
+}
+
+output "redis_ca_secret_id" {
+  description = "Secret Manager ID for REDIS_CA."
+  value       = module.secrets.redis_ca_secret_id
+}
+
+output "ticket_signing_key_secret_id" {
+  description = "Secret Manager ID for the private ticket signing key."
+  value       = module.secrets.ticket_signing_key_secret_id
+}
+
+output "registry_path" {
+  description = "Full Artifact Registry repository path prefix."
+  value       = module.artifact_registry.registry_path
+}

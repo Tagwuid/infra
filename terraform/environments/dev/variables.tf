@@ -186,3 +186,58 @@ variable "r2_public_retention_days" {
   type        = number
   default     = 365
 }
+
+variable "database_url_secret_id" {
+  description = "Secret Manager name for DATABASE_URL."
+  type        = string
+  default     = "DATABASE_URL"
+}
+
+variable "redis_ca_secret_id" {
+  description = "Secret Manager name for REDIS_CA."
+  type        = string
+  default     = "REDIS_CA"
+}
+
+variable "ticket_signing_key_secret_id" {
+  description = "Secret Manager name for the private TICKET_SIGNING_KEY."
+  type        = string
+  default     = "TICKET_SIGNING_KEY"
+}
+
+variable "supabase_url_secret_id" {
+  description = "TODO-CONFIRM: Secret Manager name for the Supabase URL."
+  type        = string
+  default     = "SUPABASE_URL"
+}
+
+variable "supabase_anon_key_secret_id" {
+  description = "TODO-CONFIRM: Secret Manager name for the Supabase anon key."
+  type        = string
+  default     = "SUPABASE_ANON_KEY"
+}
+
+variable "supabase_service_role_key_secret_id" {
+  description = "TODO-CONFIRM: Secret Manager name for the Supabase service-role key."
+  type        = string
+  default     = "SUPABASE_SERVICE_ROLE_KEY"
+}
+
+variable "push_notification_token_secret_id" {
+  description = "TODO-CONFIRM: Secret Manager name for the push notification token."
+  type        = string
+  default     = "PUSH_NOTIFICATION_TOKEN"
+}
+
+variable "ticket_public_key" {
+  description = "TODO-CONFIRM: public ticket-verification key passed to the live Cloud Run service."
+  type        = string
+  default     = ""
+  sensitive   = false
+}
+
+variable "live_url" {
+  description = "TODO-CONFIRM: live service URL passed to api after Hager H6 exists."
+  type        = string
+  default     = ""
+}

@@ -1,32 +1,55 @@
+module "project_services" {
+  source = "../../modules/foundation/project-services"
+
+  project_id = var.project_id
+}
+
 module "service_accounts" {
   source = "../../modules/foundation/service-accounts"
 
   project_id = var.project_id
 }
 
-module "secrets" {
-  source = "../../modules/foundation/secrets"
-
-  project_id                      = var.project_id
-  cloud_sql_db_user_secret_id     = var.cloud_sql_db_user_secret_id
-  cloud_sql_db_password_secret_id = var.cloud_sql_db_password_secret_id
-  redis_auth_secret_id            = var.redis_auth_secret_id
-  r2_access_key_id_secret_id      = var.r2_access_key_id_secret_id
-  r2_secret_access_key_secret_id  = var.r2_secret_access_key_secret_id
-  api_service_account_email       = module.service_accounts.api_email
-  worker_service_account_email    = module.service_accounts.worker_email
-}
-
 module "network" {
   source = "../../modules/foundation/network"
 
   project_id                     = var.project_id
+  env                            = "dev"
   network_name                   = var.network_name
   subnet_name                    = var.subnet_name
   region                         = var.region
   subnet_cidr                    = var.subnet_cidr
   private_services_range_name    = var.private_services_range_name
   private_services_prefix_length = var.private_services_prefix_length
+}
+
+module "secrets" {
+  source = "../../modules/foundation/secrets"
+
+  project_id                          = var.project_id
+  env                                 = "dev"
+  database_url_secret_id              = var.database_url_secret_id
+  redis_auth_secret_id                = var.redis_auth_secret_id
+  redis_ca_secret_id                  = var.redis_ca_secret_id
+  ticket_signing_key_secret_id        = var.ticket_signing_key_secret_id
+  cloud_sql_db_user_secret_id         = var.cloud_sql_db_user_secret_id
+  cloud_sql_db_password_secret_id     = var.cloud_sql_db_password_secret_id
+  r2_access_key_id_secret_id          = var.r2_access_key_id_secret_id
+  r2_secret_access_key_secret_id      = var.r2_secret_access_key_secret_id
+  supabase_url_secret_id              = var.supabase_url_secret_id
+  supabase_anon_key_secret_id         = var.supabase_anon_key_secret_id
+  supabase_service_role_key_secret_id = var.supabase_service_role_key_secret_id
+  push_notification_token_secret_id   = var.push_notification_token_secret_id
+  api_service_account_email           = module.service_accounts.api_email
+  worker_service_account_email        = module.service_accounts.worker_email
+}
+
+module "artifact_registry" {
+  source = "../../modules/foundation/artifact-registry"
+
+  project_id               = var.project_id
+  region                   = var.region
+  ci_service_account_email = module.service_accounts.ci_email
 }
 
 module "cloud_sql" {
@@ -59,9 +82,12 @@ module "redis" {
   redis_version       = "REDIS_7_0"
   connect_mode        = "PRIVATE_SERVICE_ACCESS"
   deletion_protection = false
+
   labels = {
-    environment = "dev"
-    managed_by  = "terraform"
+    app        = "tagwuid"
+    env        = "dev"
+    component  = "redis"
+    managed_by = "terraform"
   }
 }
 
@@ -84,8 +110,6 @@ module "r2" {
   public_bucket_delete_public_objects_after_retention_enabled   = var.r2_public_lifecycle_rule_enabled
 }
 
-# DNSSEC and nameservers must be updated manually at Name.com; wait for the zone
-# to become Active. Name.com parked A records (91.195.240.94) are not an origin.
 module "cdn" {
   source = "../../modules/data/cdn"
 
@@ -96,3 +120,6 @@ module "cdn" {
   enabled            = true
   minimum_tls        = "1.2"
 }
+
+# TODO-CONFIRM: Hager's cloud-run-service and H3-H6 modules do not exist yet.
+# Wire api, worker, ml, and live in plan dependency order after Hager interfaces exist.
