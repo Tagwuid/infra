@@ -24,6 +24,9 @@ Status: read-only review of `main` at `c3c522a` (PRs #51–#58 merged). Teammate
 | GitHub workflows | `.github/workflows` | folder absent | kebab-case terraform/deploy workflows | MEDIUM | Zeyad | NO | Add Z4/Z10/Z12 workflows | (a) Zeyad fixes now |
 | CODEOWNERS | `.github/CODEOWNERS` | absent before this change | placeholders until handles confirmed | MEDIUM | Zeyad | NO | Use TODO placeholders now | (a) Zeyad fixes now |
 | Image names/tags | repository | no deploy/image references yet | repo `containers`; images `backend`, `ai`, `live`; short SHA, never `latest` | MEDIUM | Zeyad/Hager | NO | Enforce in Z4 naming check and Z12 workflow | (a) owners enforce now |
+| GCP service-account IDs | `terraform/modules/foundation/service-accounts/main.tf` | `sa-ml` / `sa-ci` are 5 characters | GCP account_id minimum is 6; logical display names remain `sa-ml` and `sa-ci` | MEDIUM | Zeyad | NO | Use GCP account IDs `sa-ml1` and `sa-ci1`; keep plan logical names | (a) Zeyad follow-up |
+| Lock platforms | existing module lock files | provider hashes do not explicitly list all three required platforms | linux_amd64, darwin_arm64, darwin_amd64 coverage required | HIGH | Zeyad/Abdo | NO | Generate locks on each platform or verify provider hashes in CI | (a) Zeyad fixes now |
+| tfvars identifiers | `terraform/environments/dev/dev.tfvars.example` | example contains placeholder account/zone values only | real identifiers must come from GitHub Environment variables in CI | MEDIUM | Zeyad/team | NO | External real `dev.tfvars` is not tracked; move real IDs to TF_VAR_* if present | (b) keep placeholders and document environment variables |
 
 ## Summary
 
