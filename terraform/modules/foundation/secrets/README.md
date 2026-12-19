@@ -1,32 +1,36 @@
 # Foundation secrets
 
-Creates Secret Manager containers for the Cloud SQL database username and
-password, plus secret-level accessor grants for the API and Worker service
-accounts only. It does not create secret versions or accept secret values as
-Terraform inputs.
+Creates Secret Manager containers only. It never creates or reads secret values.
 
-## Inputs
+## Secret names
 
-- `project_id`: project where the secrets are created.
-- `cloud_sql_db_user_secret_id`: Secret Manager ID for the DB username.
-- `cloud_sql_db_password_secret_id`: Secret Manager ID for the DB password.
-- `api_service_account_email`, `worker_service_account_email`: service account
-  emails from the `service-accounts` module.
+- `DATABASE_URL`
+- `REDIS_AUTH`
+- `REDIS_CA`
+- `TICKET_SIGNING_KEY`
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+- Existing legacy IDs `DB_USERNAME` and `DB_PASSWORD`
+- TODO-CONFIRM: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `PUSH_NOTIFICATION_TOKEN`
 
-## Outputs
+## Access matrix
 
-- `cloud_sql_db_user_secret_id`, `cloud_sql_db_password_secret_id`: full secret
-  resource IDs for use by `cloud-run-service`.
+- API and Worker: database URL/password/username, Redis AUTH/CA, R2 credentials.
+- API only: ticket private key, Supabase secrets, push notification token.
+- ML and Live: no bindings from this module.
 
-## Add the secret values
+IAM is per-secret. No project-wide Secret Manager role is granted.
 
-After applying this module, add each value out of band. Do not put secret values
-in Terraform variables, state-bound outputs, or repository files:
+## Manual values
+
+Values are added outside Terraform. Example with standard input:
 
 ```sh
-gcloud secrets versions add <secret-id> --data-file=-
+printf '%s' 'VALUE' | gcloud secrets versions add DATABASE_URL --data-file=-
 ```
 
-Run the command once for each secret ID and provide its value through standard
-input. This module grants access to API and Worker only; ML and Live receive no
-secret access.
+Never paste a value into a shell history, Terraform file, plan, log, or Git commit.
+
+## Inputs and outputs
+
+The module consumes `sa-api` and `sa-worker` emails from Z7. It preserves legacy DB/R2 outputs and adds explicit outputs for the complete secret-name matrix.
