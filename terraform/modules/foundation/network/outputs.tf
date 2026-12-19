@@ -18,3 +18,8 @@ output "private_services_range_name" {
   description = "Name of the range reserved for Private Service Access."
   value       = google_compute_global_address.private_services.name
 }
+
+output "private_services_extra_range_name" {
+  description = "Name of the extra reserved range for Private Service Access."
+  value       = google_compute_global_address.private_services_extra.name
+}

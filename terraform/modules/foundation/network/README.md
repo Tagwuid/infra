@@ -1,31 +1,20 @@
-# Foundation network
+# Network
 
-Creates a custom-mode VPC, one regional subnet, and the Private Service Access
-allocation and peering shared by Cloud SQL and Memorystore. The peering
-connection includes the existing reserved range and an additional range for
-service allocations.
+Creates the Tagwuid custom-mode VPC and regional subnet for Direct VPC egress.
 
-## Inputs
+- Region: `europe-west1`
+- Default subnet: `10.10.0.0/24`
+- Private Google Access: enabled
+- Private Service Access: reserved ranges plus a `servicenetworking.googleapis.com` connection
+- Cloud SQL and Redis consume `network_id` and `subnet_id`
+- `ml` and `live` do not use this VPC
 
-- `project_id`, `network_name`, `subnet_name`, `region`: project and resource
-  names/location.
-- `subnet_cidr`: subnet IPv4 range. Ensure it does not overlap any existing
-  connected networks.
-- `private_services_range_name`: name for the existing reserved PSA allocation.
-- `private_services_prefix_length`: prefix length for the additional reserved
-  range shared by Cloud SQL and Memorystore; defaults to `/20` and must be
-  between `/16` and `/24`. `/20` or smaller is recommended because this range
-  cannot be shrunk later.
+The dev `/24` is sufficient for the stated API maximum 5 and Worker maximum 3, subject to real address allocation and project/network limits. Confirm no overlapping connected networks before apply.
 
 ## Outputs
 
-- `network_id`, `network_name`: VPC identifiers.
-- `subnet_id`: regional subnet self-link.
-- `private_services_range_name`: existing PSA allocation name.
-
-The project must have the Compute Engine and Service Networking APIs enabled.
-The existing PSA allocation remains `/24`; the additional range is allocated
-without a requested address so Google Cloud selects a free range that does not
-overlap the subnet. Cloud SQL and Memorystore share the Service Networking
-connection and both reserved ranges. Choose non-overlapping ranges before
-applying; reserved PSA ranges cannot be shrunk later.
+- `network_id`
+- `network_name`
+- `subnet_id`
+- `private_services_range_name`
+- `private_services_extra_range_name`
