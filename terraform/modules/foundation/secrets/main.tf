@@ -1,12 +1,12 @@
 locals {
-  api_worker_accessors = toset([
-    "serviceAccount:${var.api_service_account_email}",
-    "serviceAccount:${var.worker_service_account_email}",
-  ])
+  api_worker_accessors = {
+    api    = "serviceAccount:${var.api_service_account_email}"
+    worker = "serviceAccount:${var.worker_service_account_email}"
+  }
 
-  api_accessors = toset([
-    "serviceAccount:${var.api_service_account_email}",
-  ])
+  api_accessors = {
+    api = "serviceAccount:${var.api_service_account_email}"
+  }
 
   secret_labels = {
     app        = "tagwuid"

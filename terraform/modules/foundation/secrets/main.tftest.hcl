@@ -33,7 +33,7 @@ run "secret_matrix" {
   }
 
   assert {
-    condition     = google_secret_manager_secret_iam_member.ticket_signing_key_access["serviceAccount:sa-api@tagwuid-dev.iam.gserviceaccount.com"].role == "roles/secretmanager.secretAccessor"
+    condition     = google_secret_manager_secret_iam_member.ticket_signing_key_access["api"].role == "roles/secretmanager.secretAccessor"
     error_message = "Only sa-api may receive the ticket private-key accessor binding."
   }
 
