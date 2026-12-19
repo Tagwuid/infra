@@ -2,7 +2,9 @@
 
 How our cloud is set up: Google Cloud, Supabase, Cloudflare R2 and DNS, Redis, Cloud Tasks, Modal, uptime checks, and deploys across repos.
 
-One note per service: what was created, where, with which settings, and how to redo it. Infrastructure as code (Terraform) may come later.
+One note per service: what was created, where, with which settings, and how to redo it. Terraform modules and environment wiring live in [terraform/](./terraform/).
+
+See the [reserved domain decision](./docs/decisions/domain.md) for the CDN domain, DNS ownership, and future-host proposals.
 
 ## Never commit secrets
 
