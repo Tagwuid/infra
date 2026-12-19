@@ -47,3 +47,7 @@ terraform.rc
 .env
 .env.*
 !.env.example
+
+# Ignore Terraform plan artifacts; plans may contain sensitive values
+*.tfplan
+*tfplan*
