@@ -2,7 +2,6 @@ locals {
   github_subject_prefix = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.main.name}/attribute.repository"
 
   apply_roles = toset([
-    "roles/viewer",
     "roles/compute.networkAdmin",
     "roles/compute.securityAdmin",
     "roles/servicenetworking.networksAdmin",
