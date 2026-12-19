@@ -408,4 +408,22 @@ Before merging each task:
 - One approval is required.
 - Plan summary flags delete/replace, IAM, public access, and cost.
 - No secret values or state/plan files are visible.
-- Module README, interface outputs, example, and tests are present.
+
+## Follow-up run results
+
+| Task | Branch | Status | Static result |
+|---|---|---|---|
+| Z6 | `feat/z6-complete-network` | Pushed follow-up | fmt/validate/test: 1 passed |
+| Z7 | `feat/z7-complete-service-accounts` | Pushed follow-up | fmt/validate/test: 1 passed |
+| Z8 | `feat/z8-complete-secrets` | Pushed follow-up | fmt/validate/test: 1 passed |
+| Z11 | `feat/z11-complete-dev` | Pushed follow-up | validate/test: 1 passed |
+| Z1 | `feat/z1-project-services` | Existing draft improved/pushed | Mock test passed earlier |
+| Z2 | `feat/z2-state-bucket` | Existing draft/pushed | Mock test passed earlier |
+| Z3 | `feat/z3-repository-foundation` | Existing draft/pushed; naming audit improved | Static scripts not yet executed in CI |
+| Z4 | `feat/z4-terraform-pr` | Existing draft/pushed; TFLint pinned | Workflow static validation pending GitHub auth |
+| Z5 | `feat/z5-workload-identity` | Existing draft/pushed; apply role set improved | fmt/validate/test: 1 passed |
+| Z9 | `feat/z9-artifact-registry` | Existing draft/pushed; immutable tags added | fmt/validate/test: 1 passed |
+| Z10 | `feat/z10-terraform-apply` | Existing draft/pushed | Workflow static validation pending |
+| Z12 | `feat/z12-deploy-workflow` | UNTESTED draft/pushed | Blocked by Hager H2/H8 and health paths |
+
+PR creation was not attempted because GitHub CLI is not authenticated. Branch names and PR URLs are available locally for manual creation.
