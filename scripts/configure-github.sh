@@ -9,6 +9,7 @@
 #   TF_PLAN_SA       output plan_service_account_email
 #   TF_APPLY_SA      output apply_service_account_email
 #   DEV_REVIEWERS    space-separated GitHub user IDs (numbers) allowed to approve dev applies
+# It also sets DEV_APPROVAL_CONFIGURED=true once environment dev has reviewers.
 # Secrets are NOT set by this script. Set them by hand (see docs/operations/bootstrap.md).
 set -euo pipefail
 
@@ -53,6 +54,9 @@ run gh api --method PUT "repos/${REPO}/environments/dev" --input - <<JSON
 }
 JSON
 run gh api --method POST "repos/${REPO}/environments/dev/deployment-branch-policies" -f name=main -f type=branch
+# The apply and deploy workflows refuse to run until this is set, so a missing
+# reviewer rule can never turn into an unreviewed apply.
+run gh variable set DEV_APPROVAL_CONFIGURED --repo "$REPO" --body true
 
 # 4. Require the PR checks on main through the existing ruleset "Protect main".
 #    The check names are the job names of .github/workflows/terraform-pr.yml.
