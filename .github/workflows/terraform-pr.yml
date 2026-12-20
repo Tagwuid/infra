@@ -1,0 +1,29 @@
+name: terraform-pr
+
+# Runs on every PR to main (no path filter, so the required checks always report).
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+# A new push to the same PR cancels the older run.
+concurrency:
+  group: terraform-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  terraform:
+    name: terraform
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: ./.github/workflows/reusable-terraform.yml
+    with:
+      # Never plan for forks: no OIDC token and no secrets reach fork code.
+      plan: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+      pr_number: ${{ github.event.pull_request.number }}
+    secrets:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}

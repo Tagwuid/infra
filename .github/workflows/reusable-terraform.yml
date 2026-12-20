@@ -1,0 +1,222 @@
+name: reusable-terraform
+
+# Static checks for every Terraform directory, then a read-only plan of
+# environments/dev with sa-terraform-plan. Called by terraform-pr.yml.
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        description: Run the read-only dev plan (false for fork PRs).
+        type: boolean
+        default: false
+      pr_number:
+        description: PR to comment the plan summary on (0 = no comment).
+        type: number
+        default: 0
+    secrets:
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
+      CLOUDFLARE_ZONE_ID:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        # Callers do not pass it: the job's environment (dev-plan) provides it,
+        # and environment secrets take precedence over caller secrets.
+        required: false
+
+permissions: {}
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  # Pinned tool versions with SHA-256 of the linux amd64 archives (from each release's checksums file).
+  ACTIONLINT_VERSION: "1.7.12"
+  ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  TRIVY_VERSION: "0.77.0"
+  TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+  TFLINT_VERSION: "v0.66.0"
+  YAMLLINT_VERSION: "1.37.1"
+
+jobs:
+  static:
+    name: static checks
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+          persist-credentials: false
+
+      - name: Read Terraform version
+        id: tf
+        run: echo "version=$(tr -d '[:space:]' < .terraform-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ steps.tf.outputs.version }}
+          terraform_wrapper: false
+
+      - name: Install pinned linters
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
+          # fetch <owner/repo> <tag> <asset> <sha256> <binary>
+          fetch() {
+            curl -fsSL --retry 3 -o asset.tgz "https://github.com/$1/releases/download/$2/$3"
+            echo "$4  asset.tgz" | sha256sum -c -
+            tar -xzf asset.tgz -C "$bin" "$5"
+          }
+          fetch rhysd/actionlint "v${ACTIONLINT_VERSION}" "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" "$ACTIONLINT_SHA256" actionlint
+          fetch gitleaks/gitleaks "v${GITLEAKS_VERSION}" "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "$GITLEAKS_SHA256" gitleaks
+          fetch aquasecurity/trivy "v${TRIVY_VERSION}" "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" "$TRIVY_SHA256" trivy
+          pipx install "yamllint==${YAMLLINT_VERSION}"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Secret scan (gitleaks, full history)
+        run: gitleaks git --redact --no-banner --exit-code 1 .
+
+      - name: Naming conventions
+        env:
+          # TODO: set to "true" once every foundation branch (Z6-Z9, Z11) is merged.
+          NAMING_STRICT: "false"
+        run: bash scripts/check-naming.sh
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      - name: terraform init, validate and test (every directory)
+        run: |
+          set -euo pipefail
+          status=0
+          while IFS= read -r dir; do
+            echo "::group::$dir"
+            lock_flag=""
+            [ -f "$dir/.terraform.lock.hcl" ] && lock_flag="-lockfile=readonly"
+            if terraform -chdir="$dir" init -backend=false $lock_flag -no-color >/dev/null \
+              && terraform -chdir="$dir" validate -no-color; then
+              if compgen -G "$dir/*.tftest.hcl" >/dev/null; then
+                terraform -chdir="$dir" test -no-color || status=1
+              fi
+            else
+              status=1
+            fi
+            echo "::endgroup::"
+          done < <(find terraform -name '*.tf' -not -path '*/.terraform/*' -printf '%h\n' | sort -u)
+          exit "$status"
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: tflint (Google ruleset)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
+
+      - name: trivy config scan (fails on HIGH/CRITICAL in Zeyad-owned stacks)
+        run: |
+          set -euo pipefail
+          trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL \
+            --skip-dirs terraform/modules/data --skip-dirs terraform/modules/compute \
+            --skip-dirs terraform/modules/tasks --skip-dirs terraform/modules/monitoring terraform
+          # Other owners' modules: report only (findings go to the owner).
+          trivy config --quiet --exit-code 0 --severity HIGH,CRITICAL terraform/modules
+
+      - name: actionlint
+        run: actionlint -color
+
+      - name: yamllint
+        run: yamllint -c .yamllint.yml .github
+
+      - name: shellcheck
+        run: shellcheck -x scripts/*.sh
+
+  plan-not-configured:
+    name: plan dev
+    needs: static
+    if: inputs.plan && (vars.WIF_PROVIDER == '' || vars.TF_PLAN_SA == '' || vars.GCP_PROJECT_ID == '' || vars.TF_STATE_BUCKET == '')
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Plan skipped until bootstrap is done
+        run: |
+          msg="Plan skipped: set WIF_PROVIDER, TF_PLAN_SA, GCP_PROJECT_ID and TF_STATE_BUCKET (docs/operations/bootstrap.md)."
+          echo "::notice::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
+  plan:
+    name: plan dev
+    needs: static
+    if: inputs.plan && vars.WIF_PROVIDER != '' && vars.TF_PLAN_SA != '' && vars.GCP_PROJECT_ID != '' && vars.TF_STATE_BUCKET != ''
+    runs-on: ubuntu-24.04
+    environment: dev-plan # read-only Cloudflare token; no reviewers
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    env:
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_cdn_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+    defaults:
+      run:
+        working-directory: terraform/environments/dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read Terraform version
+        id: tf
+        working-directory: .
+        run: echo "version=$(tr -d '[:space:]' < .terraform-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ steps.tf.outputs.version }}
+          terraform_wrapper: false
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.TF_PLAN_SA }}
+
+      - name: terraform init
+        run: terraform init -lockfile=readonly -backend-config="bucket=${STATE_BUCKET}" -no-color
+
+      # The plan identity cannot write the lock object, hence -lock=false (read-only plan).
+      - name: terraform plan (read-only)
+        id: plan
+        run: |
+          set +e
+          terraform plan -lock=false -no-color -detailed-exitcode -out="$RUNNER_TEMP/dev.tfplan" > "$RUNNER_TEMP/plan.log" 2>&1
+          code=$?
+          set -e
+          tail -n 60 "$RUNNER_TEMP/plan.log"
+          if [ "$code" -eq 1 ]; then echo "::error::terraform plan failed"; exit 1; fi
+
+      - name: Summarize risky changes
+        run: |
+          set -euo pipefail
+          terraform show -json "$RUNNER_TEMP/dev.tfplan" > "$RUNNER_TEMP/plan.json"
+          terraform show -no-color "$RUNNER_TEMP/dev.tfplan" > "$RUNNER_TEMP/plan.txt"
+          bash "$GITHUB_WORKSPACE/scripts/plan-summary.sh" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/plan.txt" > "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$RUNNER_TEMP/dev.tfplan" "$RUNNER_TEMP/plan.json"   # never kept or uploaded
+
+      - name: Comment on the PR
+        if: inputs.pr_number > 0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: gh pr comment "$PR_NUMBER" --edit-last --body-file "$RUNNER_TEMP/summary.md" || gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/summary.md"

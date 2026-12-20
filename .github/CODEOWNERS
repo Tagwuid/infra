@@ -1,0 +1,16 @@
+# Owners per area (team plan, section 1). Last matching pattern wins.
+# TODO-CONFIRM: replace @TODO-zeyad, @TODO-hager and @TODO-abdo with the real
+# GitHub handles before enabling "require review from code owners".
+
+*                                   @TODO-zeyad
+/.github/                           @TODO-zeyad
+/scripts/                           @TODO-zeyad
+/docs/                              @TODO-zeyad
+/terraform/bootstrap/               @TODO-zeyad
+/terraform/environments/            @TODO-zeyad
+/terraform/modules/foundation/      @TODO-zeyad
+/terraform/modules/data/            @TODO-abdo
+/terraform/modules/tasks/           @TODO-abdo
+/terraform/modules/monitoring/      @TODO-abdo
+/terraform/modules/compute/         @TODO-hager
+/docs/services/                     @TODO-hager
