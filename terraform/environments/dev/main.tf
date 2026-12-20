@@ -1,38 +1,100 @@
-module "service_accounts" {
-  source = "../../modules/foundation/service-accounts"
+# Wires the dev environment in the dependency order of the team plan (section 1):
+#
+#   project-services
+#    ├─ network ──────┬─ cloud-sql
+#    │                └─ redis
+#    ├─ service-accounts ─ secrets
+#    │        └─────────── cloud-tasks (A5, not merged yet)
+#    ├─ artifact-registry
+#    └─ r2 / cdn (Cloudflare)
+#                 ▼
+#   cloud-run-service: ml -> worker -> api, live -> api   (compute.tf, H2-H6)
+#
+# Modules talk only through outputs (rule 4). Every GCP module waits for the APIs.
+
+locals {
+  env          = "dev"
+  state_bucket = coalesce(var.state_bucket, "${var.project_id}-tfstate")
+
+  labels = {
+    app        = "tagwuid"
+    env        = local.env
+    managed_by = "terraform"
+  }
+}
+
+# The WIF pool is created by the bootstrap stack; read its name instead of copying it.
+data "terraform_remote_state" "wif" {
+  backend = "gcs"
+
+  config = {
+    bucket = local.state_bucket
+    prefix = "bootstrap/wif"
+  }
+
+  defaults = {
+    pool_name = null
+  }
+}
+
+module "project_services" {
+  source = "../../modules/foundation/project-services"
 
   project_id = var.project_id
 }
 
-module "secrets" {
-  source = "../../modules/foundation/secrets"
-
-  project_id                      = var.project_id
-  cloud_sql_db_user_secret_id     = var.cloud_sql_db_user_secret_id
-  cloud_sql_db_password_secret_id = var.cloud_sql_db_password_secret_id
-  redis_auth_secret_id            = var.redis_auth_secret_id
-  r2_access_key_id_secret_id      = var.r2_access_key_id_secret_id
-  r2_secret_access_key_secret_id  = var.r2_secret_access_key_secret_id
-  api_service_account_email       = module.service_accounts.api_email
-  worker_service_account_email    = module.service_accounts.worker_email
-}
-
 module "network" {
-  source = "../../modules/foundation/network"
+  source     = "../../modules/foundation/network"
+  depends_on = [module.project_services]
 
   project_id                     = var.project_id
+  env                            = local.env
+  region                         = var.region
   network_name                   = var.network_name
   subnet_name                    = var.subnet_name
-  region                         = var.region
   subnet_cidr                    = var.subnet_cidr
   private_services_range_name    = var.private_services_range_name
   private_services_prefix_length = var.private_services_prefix_length
 }
 
+module "service_accounts" {
+  source     = "../../modules/foundation/service-accounts"
+  depends_on = [module.project_services]
+
+  project_id                   = var.project_id
+  github_wif_pool_name         = data.terraform_remote_state.wif.outputs.pool_name
+  grant_project_level_enqueuer = true # set false when A5 grants enqueue on the queue
+}
+
+module "secrets" {
+  source     = "../../modules/foundation/secrets"
+  depends_on = [module.project_services]
+
+  project_id        = var.project_id
+  env               = local.env
+  replica_locations = [var.region]
+  accessor_emails = {
+    api    = module.service_accounts.api_email
+    worker = module.service_accounts.worker_email
+  }
+}
+
+module "artifact_registry" {
+  source     = "../../modules/foundation/artifact-registry"
+  depends_on = [module.project_services]
+
+  project_id               = var.project_id
+  env                      = local.env
+  region                   = var.region
+  ci_service_account_email = module.service_accounts.ci_email
+}
+
+# ---------------------------------------------------------------- data (Abdo)
+
 module "cloud_sql" {
   source = "../../modules/data/cloud-sql"
-
-  depends_on = [module.network]
+  # network_id already waits for the private service access peering.
+  depends_on = [module.project_services, module.network]
 
   name                = var.cloud_sql_instance_name
   region              = var.region
@@ -41,13 +103,12 @@ module "cloud_sql" {
   db_name             = var.database_name
   disk_size_gb        = var.cloud_sql_disk_size_gb
   high_availability   = false
-  deletion_protection = false
+  deletion_protection = false # dev only (docs/decisions/cloud-sql.md)
 }
 
 module "redis" {
-  source = "../../modules/data/redis"
-
-  depends_on = [module.network]
+  source     = "../../modules/data/redis"
+  depends_on = [module.project_services, module.network]
 
   project_id          = var.project_id
   name                = var.redis_name
@@ -59,10 +120,8 @@ module "redis" {
   redis_version       = "REDIS_7_0"
   connect_mode        = "PRIVATE_SERVICE_ACCESS"
   deletion_protection = false
-  labels = {
-    environment = "dev"
-    managed_by  = "terraform"
-  }
+
+  labels = merge(local.labels, { component = "redis" })
 }
 
 module "r2" {
@@ -84,8 +143,7 @@ module "r2" {
   public_bucket_delete_public_objects_after_retention_enabled   = var.r2_public_lifecycle_rule_enabled
 }
 
-# DNSSEC and nameservers must be updated manually at Name.com; wait for the zone
-# to become Active. Name.com parked A records (91.195.240.94) are not an origin.
+# The zone must be Active in Cloudflare first (docs/decisions/domain.md).
 module "cdn" {
   source = "../../modules/data/cdn"
 
@@ -96,3 +154,15 @@ module "cdn" {
   enabled            = true
   minimum_tls        = "1.2"
 }
+
+# ---------------------------------------------------------------- tasks (Abdo, A5)
+# TODO(A5): enable when terraform/modules/tasks/cloud-tasks is merged.
+# module "cloud_tasks" {
+#   source     = "../../modules/tasks/cloud-tasks"
+#   depends_on = [module.project_services]
+#
+#   project_id          = var.project_id
+#   region              = var.region
+#   name                = "analysis-jobs"
+#   enqueuer_member     = "serviceAccount:${module.service_accounts.api_email}"
+# }

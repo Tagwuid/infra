@@ -1,21 +1,14 @@
-terraform {
-  required_version = ">= 1.5.0"
-
-  required_providers {
-    cloudflare = {
-      source  = "cloudflare/cloudflare"
-      version = "~> 5.0"
-    }
-    google = {
-      source  = "hashicorp/google"
-      version = ">= 5.0"
-    }
-  }
-}
-
 provider "google" {
   project = var.project_id
   region  = var.region
+
+  default_labels = {
+    app        = "tagwuid"
+    env        = local.env
+    managed_by = "terraform"
+  }
 }
 
+# Credentials come from the CLOUDFLARE_API_TOKEN environment variable
+# (GitHub Environment secret); never from a file or variable.
 provider "cloudflare" {}
