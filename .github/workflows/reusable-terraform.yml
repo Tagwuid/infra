@@ -19,6 +19,10 @@ on:
         required: false
       CLOUDFLARE_ZONE_ID:
         required: false
+      CLOUDFLARE_API_TOKEN:
+        # Callers do not pass it: the job's environment (dev-plan) provides it,
+        # and environment secrets take precedence over caller secrets.
+        required: false
 
 permissions: {}
 
@@ -60,10 +64,15 @@ jobs:
         run: |
           set -euo pipefail
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          fetch() { curl -fsSL --retry 3 -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; tar -xzf "$1" -C "$bin" "$4"; }
-          fetch actionlint.tgz "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" "$ACTIONLINT_SHA256" actionlint
-          fetch gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "$GITLEAKS_SHA256" gitleaks
-          fetch trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" "$TRIVY_SHA256" trivy
+          # fetch <owner/repo> <tag> <asset> <sha256> <binary>
+          fetch() {
+            curl -fsSL --retry 3 -o asset.tgz "https://github.com/$1/releases/download/$2/$3"
+            echo "$4  asset.tgz" | sha256sum -c -
+            tar -xzf asset.tgz -C "$bin" "$5"
+          }
+          fetch rhysd/actionlint "v${ACTIONLINT_VERSION}" "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" "$ACTIONLINT_SHA256" actionlint
+          fetch gitleaks/gitleaks "v${GITLEAKS_VERSION}" "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "$GITLEAKS_SHA256" gitleaks
+          fetch aquasecurity/trivy "v${TRIVY_VERSION}" "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" "$TRIVY_SHA256" trivy
           pipx install "yamllint==${YAMLLINT_VERSION}"
           echo "$bin" >> "$GITHUB_PATH"
 
