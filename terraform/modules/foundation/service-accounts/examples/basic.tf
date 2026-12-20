@@ -1,5 +1,6 @@
 module "service_accounts" {
   source = "../"
 
-  project_id = "tagwuid-dev"
+  project_id           = "tagwuid-dev"
+  github_wif_pool_name = "projects/123456789/locations/global/workloadIdentityPools/tagwuid-github"
 }
