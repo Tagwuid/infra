@@ -1,26 +1,38 @@
-# ADR: Workload Identity Federation and Terraform identities
+# ADR: GitHub Workload Identity Federation and Terraform identities (Z5)
+
+Status: proposed in the Z2+Z5 PR. Date: 2026-12-20.
 
 ## Decision
 
-Use GitHub OIDC Workload Identity Federation with no JSON keys.
+- GitHub OIDC through one pool (`tagwuid-github`) and provider (`github`); no JSON keys.
+- The provider accepts only tokens from organization `Tagwuid` (name **and** immutable ID
+  `368919551`) and repositories `infra`, `backend`, `ai`. `live` code is in `ai` (D6), so no
+  separate repository is allowed.
+- `sa-terraform-plan`: read-only roles, impersonable by any `Tagwuid/infra` workflow.
+- `sa-terraform-apply`: impersonable only when repository = `Tagwuid/infra`, ref =
+  `refs/heads/main` and the job runs in GitHub Environment `dev` (which has required reviewers and
+  a main-only deployment policy).
+- `sa-ci` (image push for `backend`/`ai`) belongs to the service-accounts module (Z7), so each
+  service account has one owner; it is bound to the pool from there.
 
-There are two Terraform identities:
+## Why this shape
 
-- `sa-terraform-plan`: read-only project viewer plus state-bucket object read. It can be impersonated only from allowlisted Tagwuid repositories for PR or main plan workflows.
-- `sa-terraform-apply`: module-required roles plus state-bucket object write. It can be impersonated only from `Tagwuid/infra` on `refs/heads/main` in the protected GitHub Environment `dev`.
+- IAM Conditions cannot read workload-identity attributes, so restrictions are enforced by the
+  provider (`attribute_condition`) and by a computed attribute (`attribute.terraform_apply`) that
+  the apply binding matches. The first draft put `attribute.*` inside IAM Conditions, which the API
+  rejects.
+- The computed attribute reads only `sub`, `ref` and `repository`, which GitHub sends in every
+  token. The environment is taken from the `sub` suffix, so a token without an environment maps
+  cleanly to `denied` instead of failing the exchange.
+- Plan credentials are not given to `backend`/`ai`: Terraform state contains secret values (for
+  example the Redis AUTH string), and the plan identity reads state.
+- The plan identity cannot write the state lock, so plans use `-lock=false`; applies lock normally.
 
-A separate `sa-ci` identity exists for image publication. It is logical plan name `sa-ci`; GCP account ID is `sa-ci1` because GCP requires at least 6 characters. It is usable only from `Tagwuid/backend` and `Tagwuid/ai` and has repository-level Artifact Registry writer access once Z9 is wired.
+## Consequences
 
-## Conditions
-
-The WIF provider requires `assertion.repository_owner == 'Tagwuid'`. Apply impersonation additionally requires repository `Tagwuid/infra`, ref `refs/heads/main`, and environment `dev`. Plan impersonation requires an allowlisted repository and is limited to PR refs or main plan workflows.
-
-Live code is in `Tagwuid/ai`; no separate `live` repository is allowlisted.
-
-## Why a second bootstrap
-
-Normal Terraform state is remote in GCS, but WIF and the identities needed for GitHub to authenticate do not exist until one bootstrap apply creates them. Z5 is therefore the second and final approved local apply after Z2 creates the state bucket. No other local applies are permitted.
-
-## Risks
-
-Terraform state and plan artifacts can contain sensitive values and must never be printed or committed. Plan artifacts have short retention and must not come from fork PRs. State bucket access is split: plan read-only and apply write. The Cloudflare API token is referenced only as the existing GitHub secret `terraform-dev` and exposed only to provider jobs that need it.
+- The apply identity holds `roles/resourcemanager.projectIamAdmin`, limited by a
+  `modifiedGrantsByRole` condition to the two roles the service-accounts module grants.
+- Roles for modules that are not merged yet (Cloud Run, Cloud Tasks, monitoring) are opt-in via
+  `enable_pending_module_roles`; enabling them means re-applying this stack from a laptop.
+- `google.subject` is limited to 127 characters; very long branch names in `backend`/`ai` would
+  fail to authenticate.

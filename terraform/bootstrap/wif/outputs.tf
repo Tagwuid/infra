@@ -1,24 +1,19 @@
-output "pool_name" {
-  description = "Full WIF pool resource name."
-  value       = google_iam_workload_identity_pool.main.name
-}
-
 output "provider_name" {
-  description = "Full GitHub OIDC provider resource name."
+  description = "Full provider resource name. Set it as the GitHub variable WIF_PROVIDER."
   value       = google_iam_workload_identity_pool_provider.github.name
 }
 
+output "pool_name" {
+  description = "Full pool resource name (projects/NUMBER/locations/global/workloadIdentityPools/ID). Input github_wif_pool_name of environments/dev, used by the service-accounts module to bind sa-ci."
+  value       = google_iam_workload_identity_pool.github.name
+}
+
 output "plan_service_account_email" {
-  description = "Read-only plan service account email."
-  value       = google_service_account.plan.email
+  description = "Set it as the GitHub variable TF_PLAN_SA."
+  value       = google_service_account.terraform_plan.email
 }
 
 output "apply_service_account_email" {
-  description = "Protected apply service account email."
-  value       = google_service_account.apply.email
-}
-
-output "ci_service_account_email" {
-  description = "Artifact push service account email."
-  value       = google_service_account.ci.email
+  description = "Set it as the GitHub variable TF_APPLY_SA."
+  value       = google_service_account.terraform_apply.email
 }

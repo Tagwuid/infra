@@ -38,7 +38,7 @@ run "state_bucket_is_private_versioned_and_protected" {
   }
 
   assert {
-    condition     = alltrue([for r in google_storage_bucket.terraform_state.lifecycle_rule : r.condition[0].with_state == "ARCHIVED"])
+    condition     = alltrue(flatten([for r in google_storage_bucket.terraform_state.lifecycle_rule : [for c in r.condition : c.with_state == "ARCHIVED"]]))
     error_message = "Lifecycle rules may only delete noncurrent versions, never the live state."
   }
 }
