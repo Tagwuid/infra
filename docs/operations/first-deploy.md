@@ -1,7 +1,7 @@
 # First deploy of `environments/dev` through GitHub Actions
 
 Prerequisite: `docs/operations/bootstrap.md` is done (state bucket, WIF, GitHub variables, secrets
-and Environments `dev-plan`/`dev`). Nothing below is run from a laptop except the read-only checks
+and Environment `dev`). Nothing below is run from a laptop except the read-only checks
 and adding secret values.
 
 ## 0. Existing resources from the earlier laptop apply

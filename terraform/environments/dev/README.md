@@ -26,7 +26,7 @@ The workflows pass everything as `TF_VAR_*`; there is no tfvars file in CI.
 | `project_id` | GitHub variable `GCP_PROJECT_ID` |
 | `state_bucket` | GitHub variable `TF_STATE_BUCKET` (also `-backend-config=bucket=...`) |
 | `cloudflare_account_id`, `cdn_zone_id` | GitHub secrets `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` (sensitive; masked) |
-| Cloudflare provider token | Environment secret `CLOUDFLARE_API_TOKEN` (`dev-plan`: read-only, `dev`: edit) |
+| Cloudflare provider token | Plans: repository secret `CLOUDFLARE_API_TOKEN_READ` (read-only). Apply: `dev` environment secret `CLOUDFLARE_API_TOKEN` (edit) |
 
 Every other variable has a default in `variables.tf`. `terraform.tfvars.example` only holds dummy
 values for local validation.
