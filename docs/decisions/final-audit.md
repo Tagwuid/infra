@@ -48,6 +48,7 @@ access; subnet CIDR validation; labels `app`/`env`/`component`/`managed_by`.
 | Z12 | `setup-gcloud` pinned to a SHA that does not exist; hardcoded project | real v3.0.1 SHA; project from a variable |
 | Z7 | hardcoded task-invoker ID; no `cloudsql.client` | fixed |
 | Z11 | `live_url` as an input variable | comes from `module.live.uri` (`compute.tf`) |
+| Z11 (`main`, #58) | `environments/dev/.terraform.lock.hcl` has one hash per provider (Windows only), so the Linux CI runner rejects it under `-lockfile=readonly` (seen on the first real CI run, PR #68) | lock file for linux_amd64, darwin_arm64, darwin_amd64, windows_amd64 |
 | Z3 | README still described Modal and Supabase DB (D11); no LF rule for scripts | README rewritten; `.gitattributes` `eol=lf` |
 
 ## 3. Findings in other owners' code (not changed; for the owner)
