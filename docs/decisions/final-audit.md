@@ -11,7 +11,7 @@ All Zeyad branches plus Hager's H2 (PR #59) were merged into a local throwaway b
 | Check | Command | Result |
 |---|---|---|
 | Format | `terraform fmt -check -recursive` | clean |
-| Validate | `terraform init -backend=false` + `terraform validate` in each of the 19 directories (modules, examples, bootstrap, environments) | 19/19 valid |
+| Validate | `terraform init -backend=false` + `terraform validate` in each of the 20 directories (modules incl. H2, examples, bootstrap, environments) | 20/20 valid |
 | Tests | `terraform test` (mock providers) in 8 directories | 35 runs, 0 failures, including `environments/dev` with the H2 wiring enabled |
 | Lint | `tflint --recursive` (terraform recommended preset + google ruleset 0.41.0) | 0 issues after fixes |
 | Misconfig | `trivy config` 0.77.0 | 0 HIGH/CRITICAL; MEDIUM/LOW in section 5 |
