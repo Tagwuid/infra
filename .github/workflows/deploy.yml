@@ -37,7 +37,8 @@ jobs:
     steps:
       - name: Notice when deploy WIF variables are missing
         if: ${{ vars.WIF_PROVIDER_NAME == '' || vars.DEPLOY_SERVICE_ACCOUNT == '' }}
-        run: echo "Deploy skipped: configure WIF_PROVIDER_NAME and DEPLOY_SERVICE_ACCOUNT."
+        run: |
+          echo "Deploy skipped: configure WIF_PROVIDER_NAME and DEPLOY_SERVICE_ACCOUNT."
 
   validate:
     permissions:
