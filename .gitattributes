@@ -1,2 +1,5 @@
-*.tf text eol=lf
-*.md text eol=lf
+# Keep LF everywhere so scripts and workflows run on Linux runners and in
+# Git Bash on Windows (core.autocrlf=true would otherwise check out CRLF).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
