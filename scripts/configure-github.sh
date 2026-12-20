@@ -37,12 +37,7 @@ run gh variable set WIF_PROVIDER    --repo "$REPO" --body "$WIF_PROVIDER"
 run gh variable set TF_PLAN_SA      --repo "$REPO" --body "$TF_PLAN_SA"
 run gh variable set TF_APPLY_SA     --repo "$REPO" --body "$TF_APPLY_SA"
 
-# 2. Environment dev-plan: read-only plans from PRs and main, no reviewers.
-run gh api --method PUT "repos/${REPO}/environments/dev-plan" --input - <<'JSON'
-{ "deployment_branch_policy": null }
-JSON
-
-# 3. Environment dev: required reviewers, deployments from main only.
+# 2. Environment dev: required reviewers, deployments from main only.
 read -r -a reviewer_ids <<<"$DEV_REVIEWERS"
 reviewers_json="$(printf '%s\n' "${reviewer_ids[@]}" | "$PY" -c 'import json,sys; print(json.dumps([{"type":"User","id":int(l)} for l in sys.stdin if l.strip()]))')"
 run gh api --method PUT "repos/${REPO}/environments/dev" --input - <<JSON
@@ -58,7 +53,7 @@ run gh api --method POST "repos/${REPO}/environments/dev/deployment-branch-polic
 # reviewer rule can never turn into an unreviewed apply.
 run gh variable set DEV_APPROVAL_CONFIGURED --repo "$REPO" --body true
 
-# 4. Require the PR checks on main through the existing ruleset "Protect main".
+# 3. Require the PR checks on main through the existing ruleset "Protect main".
 #    The check names are the job names of .github/workflows/terraform-pr.yml.
 ruleset_id="$(gh api "repos/${REPO}/rulesets" -q '.[] | select(.name=="Protect main") | .id')"
 [[ -n "$ruleset_id" ]] || { echo "ruleset 'Protect main' not found" >&2; exit 1; }
