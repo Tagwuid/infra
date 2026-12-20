@@ -75,19 +75,24 @@ jobs:
           pipx install "yamllint==${YAMLLINT_VERSION}"
           echo "$bin" >> "$GITHUB_PATH"
 
+      # Each check below runs even if an earlier one failed, so one run reports every problem.
       - name: Secret scan (gitleaks, full history)
+        if: ${{ !cancelled() }} # run every check, report all failures
         run: gitleaks git --redact --no-banner --exit-code 1 .
 
       - name: Naming conventions
+        if: ${{ !cancelled() }} # run every check, report all failures
         env:
           # TODO: set to "true" once every foundation branch (Z6-Z9, Z11) is merged.
           NAMING_STRICT: "false"
         run: bash scripts/check-naming.sh
 
       - name: terraform fmt
+        if: ${{ !cancelled() }} # run every check, report all failures
         run: terraform fmt -check -recursive -diff
 
       - name: terraform init, validate and test (every directory)
+        if: ${{ !cancelled() }} # run every check, report all failures
         run: |
           set -euo pipefail
           status=0
@@ -108,10 +113,12 @@ jobs:
           exit "$status"
 
       - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        if: ${{ !cancelled() }} # run every check, report all failures
         with:
           tflint_version: ${{ env.TFLINT_VERSION }}
 
       - name: tflint (Google ruleset)
+        if: ${{ !cancelled() }} # run every check, report all failures
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -119,6 +126,7 @@ jobs:
           tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
 
       - name: trivy config scan (fails on HIGH/CRITICAL in Zeyad-owned stacks)
+        if: ${{ !cancelled() }} # run every check, report all failures
         run: |
           set -euo pipefail
           trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL \
@@ -128,12 +136,15 @@ jobs:
           trivy config --quiet --exit-code 0 --severity HIGH,CRITICAL terraform/modules
 
       - name: actionlint
+        if: ${{ !cancelled() }} # run every check, report all failures
         run: actionlint -color
 
       - name: yamllint
+        if: ${{ !cancelled() }} # run every check, report all failures
         run: yamllint -c .yamllint.yml .github
 
       - name: shellcheck
+        if: ${{ !cancelled() }} # run every check, report all failures
         run: shellcheck -x scripts/*.sh
 
   plan-not-configured:
