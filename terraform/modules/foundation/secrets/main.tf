@@ -1,94 +1,61 @@
+# Secret Manager containers and who may read them (Z8).
+# Values are NEVER managed here: they are added out of band
+# (gcloud secrets versions add NAME --data-file=-), except REDIS_AUTH, whose
+# version is written by the redis module (A3).
+
 locals {
-  api_worker_accessors = toset([
-    "serviceAccount:${var.api_service_account_email}",
-    "serviceAccount:${var.worker_service_account_email}",
-  ])
+  labels = {
+    app        = "tagwuid"
+    env        = var.env
+    component  = "secrets"
+    managed_by = "terraform"
+  }
+
+  # "<SECRET>/<accessor>" => binding. Keys come from variables only, so they
+  # are known at plan time even when the emails are not.
+  accessor_bindings = merge([
+    for name, cfg in var.secrets : {
+      for accessor in cfg.accessors : "${name}/${accessor}" => {
+        secret = name
+        member = "serviceAccount:${var.accessor_emails[accessor]}"
+      }
+    }
+  ]...)
 }
 
-# ---------- Cloud SQL ----------
-resource "google_secret_manager_secret" "cloud_sql_db_user" {
+resource "google_secret_manager_secret" "this" {
+  for_each = var.secrets
+
   project   = var.project_id
-  secret_id = var.cloud_sql_db_user_secret_id
+  secret_id = each.key
+  labels    = local.labels
+
+  annotations = {
+    description = each.value.description
+  }
 
   replication {
-    auto {}
+    user_managed {
+      dynamic "replicas" {
+        for_each = var.replica_locations
+        content {
+          location = replicas.value
+        }
+      }
+    }
+  }
+
+  # Deleting a secret deletes every value added by hand.
+  lifecycle {
+    prevent_destroy = true
   }
 }
 
-resource "google_secret_manager_secret" "cloud_sql_db_password" {
-  project   = var.project_id
-  secret_id = var.cloud_sql_db_password_secret_id
+resource "google_secret_manager_secret_iam_member" "accessor" {
+  for_each = local.accessor_bindings
 
-  replication {
-    auto {}
-  }
-}
-
-resource "google_secret_manager_secret_iam_member" "cloud_sql_db_user_access" {
-  for_each  = local.api_worker_accessors
   project   = var.project_id
-  secret_id = google_secret_manager_secret.cloud_sql_db_user.id
+  secret_id = google_secret_manager_secret.this[each.value.secret].secret_id
   role      = "roles/secretmanager.secretAccessor"
-  member    = each.value
-}
-
-resource "google_secret_manager_secret_iam_member" "cloud_sql_db_password_access" {
-  for_each  = local.api_worker_accessors
-  project   = var.project_id
-  secret_id = google_secret_manager_secret.cloud_sql_db_password.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = each.value
-}
-
-# ---------- Redis ----------
-resource "google_secret_manager_secret" "redis_auth" {
-  project   = var.project_id
-  secret_id = var.redis_auth_secret_id
-
-  replication {
-    auto {}
-  }
-}
-
-resource "google_secret_manager_secret_iam_member" "redis_auth_access" {
-  for_each  = local.api_worker_accessors
-  project   = var.project_id
-  secret_id = google_secret_manager_secret.redis_auth.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = each.value
-}
-
-# ---------- R2 ----------
-resource "google_secret_manager_secret" "r2_access_key_id" {
-  project   = var.project_id
-  secret_id = var.r2_access_key_id_secret_id
-
-  replication {
-    auto {}
-  }
-}
-
-resource "google_secret_manager_secret" "r2_secret_access_key" {
-  project   = var.project_id
-  secret_id = var.r2_secret_access_key_secret_id
-
-  replication {
-    auto {}
-  }
-}
-
-resource "google_secret_manager_secret_iam_member" "r2_access_key_id_access" {
-  for_each  = local.api_worker_accessors
-  project   = var.project_id
-  secret_id = google_secret_manager_secret.r2_access_key_id.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = each.value
-}
-
-resource "google_secret_manager_secret_iam_member" "r2_secret_access_key_access" {
-  for_each  = local.api_worker_accessors
-  project   = var.project_id
-  secret_id = google_secret_manager_secret.r2_secret_access_key.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = each.value
+  member    = each.value.member
 }
