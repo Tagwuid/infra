@@ -1,21 +1,39 @@
-# Terraform state bucket bootstrap
+# bootstrap/state-bucket (Z2)
 
-This module creates the first approved local bootstrap resource for the `tagwuid-dev` environment.
+Creates the GCS bucket that holds every Terraform state of the project. Owner: Zeyad.
 
-- Bucket: `tagwuid-dev-tfstate`
-- Region: `europe-west1`
-- Uniform bucket-level access: enabled
-- Public access prevention: enforced
-- Object versioning: enabled
-- Noncurrent versions: deleted after 30 days
-- Destroy protection: enabled
+This is the first of the **only two stacks applied from a laptop** (the second is
+`bootstrap/wif`). Everything else is applied by GitHub Actions. Exact commands, prerequisites and
+recovery steps: [`docs/operations/bootstrap.md`](../../../docs/operations/bootstrap.md).
 
-Run locally once with your own authorized GCP credentials. The module does not create a project or manage billing.
+| Setting | Value |
+|---|---|
+| Name | `<project-id>-tfstate`, e.g. `tagwuid-dev-tfstate` (rule 6.2) |
+| Location | `europe-west1` (D1) |
+| Access | uniform bucket-level access, public access prevention **enforced** |
+| Versioning | on; old versions deleted after 30 days, at most 50 kept per object |
+| Destroy | `prevent_destroy = true`, `force_destroy = false` |
 
-After creation, migrate this bootstrap configuration to a GCS backend:
+The bucket stores its own state under the prefix `bootstrap/state-bucket` (see `backend.tf`); the
+first apply uses a temporary local backend and is then migrated into the bucket.
 
-```bash
-terraform init -migrate-state
-```
+IAM on the bucket is **not** set here: `bootstrap/wif` grants the plan identity read access and the
+apply identity write access, so this stack has no dependency on the identities.
 
-Use the backend prefix `bootstrap/state-bucket` and keep local state outside Git.
+## Inputs
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `project_id` | `string` | - | `tagwuid-<env>` (optional D2 suffix) |
+| `env` | `string` | `dev` | label value |
+| `region` | `string` | `europe-west1` | `europe-west1` or fallback `europe-west4` |
+| `bucket_name` | `string` | `null` | override; null = `<project_id>-tfstate` |
+| `noncurrent_version_days` | `number` | `30` | days an old state version is kept |
+| `max_noncurrent_versions` | `number` | `50` | max old versions per state object |
+
+## Outputs
+
+`bucket_name`, `bucket_url`.
+
+State files can contain secret values (for example the Redis AUTH string written by the `redis`
+module). Never download, print or commit them.
