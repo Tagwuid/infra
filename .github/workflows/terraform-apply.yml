@@ -9,18 +9,29 @@ on:
       - '.github/workflows/reusable-terraform.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 concurrency:
   group: terraform-dev-apply
   cancel-in-progress: false
 
 jobs:
-  plan:
+  notice:
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    steps:
+      - name: Notice when WIF variables are missing
+        if: ${{ vars.WIF_PROVIDER_NAME == '' || vars.TERRAFORM_PLAN_SERVICE_ACCOUNT == '' || vars.TERRAFORM_APPLY_SERVICE_ACCOUNT == '' }}
+        run: |
+          echo "Terraform plan/apply skipped: configure WIF_PROVIDER_NAME, TERRAFORM_PLAN_SERVICE_ACCOUNT, and TERRAFORM_APPLY_SERVICE_ACCOUNT before enabling CI apply."
+
+  plan:
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && github.ref == 'refs/heads/main' && vars.WIF_PROVIDER_NAME != '' && vars.TERRAFORM_PLAN_SERVICE_ACCOUNT != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -55,9 +66,13 @@ jobs:
           retention-days: 7
 
   apply:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     needs: plan
     environment: dev
+    if: ${{ github.ref == 'refs/heads/main' && vars.WIF_PROVIDER_NAME != '' && vars.TERRAFORM_APPLY_SERVICE_ACCOUNT != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
