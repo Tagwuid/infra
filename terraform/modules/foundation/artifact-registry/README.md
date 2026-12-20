@@ -1,14 +1,28 @@
-# Artifact Registry
+# artifact-registry (Z9)
 
-Creates the `containers` Docker repository in `europe-west1` for `backend`, `ai`, and `live` images.
+One Docker repository for every Tagwuid image (rule 6.2). Owner: Zeyad.
 
-- Tags are expected to be short commit SHAs; `latest` is not deployed.
-- The repository writer role is bound only to `sa-ci` (`sa-ci1` GCP account ID).
-- Untagged images older than 7 days are deleted.
-- The last 30 tagged versions are retained by default.
+| Setting | Value |
+|---|---|
+| Repository | `containers` in `europe-west1` |
+| Images | `backend` (api + worker), `ai` (ml), `live` |
+| Tags | short commit SHA, **immutable** (`docker_config.immutable_tags`); never `latest` |
+| Cleanup | untagged versions deleted after 7 days; the newest 30 tagged versions per image are always kept |
+| Write access | `roles/artifactregistry.writer` for the CI account (`sa-ci1`) on this repository only |
 
-Full image path format:
+Cloud Run pulls with its own service agent in the same project, so runtime accounts need no
+registry role. Image path: `europe-west1-docker.pkg.dev/<project>/containers/<image>:<sha>`.
 
-```text
-europe-west1-docker.pkg.dev/tagwuid-dev/containers/<backend|ai|live>:<short-sha>
-```
+## Inputs
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `project_id` | `string` | - | `tagwuid-<env>` |
+| `env` | `string` | `dev` | label |
+| `region` | `string` | `europe-west1` | or fallback `europe-west4`; same region as Cloud Run |
+| `ci_service_account_email` | `string` | - | service-accounts output `ci_email` |
+| `keep_tagged_versions` | `number` | `30` | rollback window (min 5) |
+
+## Outputs
+
+`registry_id`, `registry_path`, `image_repositories` (`backend`/`ai`/`live` => path without tag).
