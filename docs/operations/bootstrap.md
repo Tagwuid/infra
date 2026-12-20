@@ -138,18 +138,18 @@ Secrets: type each value at the prompt, never on the command line, so it stays o
 ```sh
 gh secret set CLOUDFLARE_ACCOUNT_ID --repo Tagwuid/infra                  # repository secret
 gh secret set CLOUDFLARE_ZONE_ID    --repo Tagwuid/infra                  # repository secret
-gh secret set CLOUDFLARE_API_TOKEN  --repo Tagwuid/infra --env dev-plan   # READ-ONLY token
-gh secret set CLOUDFLARE_API_TOKEN  --repo Tagwuid/infra --env dev        # edit token
+gh secret set CLOUDFLARE_API_TOKEN_READ --repo Tagwuid/infra             # repository secret, READ-ONLY token
+gh secret set CLOUDFLARE_API_TOKEN --repo Tagwuid/infra --env dev       # environment secret, edit token
 ```
 
-The two tokens: the `dev-plan` token needs only *Workers R2 Storage Read* and *Zone Read* (plans
-run on every PR); the `dev` token needs *Workers R2 Storage Edit*, *Zone Read* and *DNS Edit*
+The two tokens: `CLOUDFLARE_API_TOKEN_READ` needs only *Workers R2 Storage Read* and *Zone Read* (plans
+run on every PR, so it is a repository secret); the `dev` environment token needs *Workers R2 Storage Edit*, *Zone Read* and *DNS Edit*
 (docs/decisions/domain.md). The account and zone IDs are stored as secrets, not variables, so they
 are masked in the public workflow logs.
 
 Check: `gh variable list --repo Tagwuid/infra` shows `GCP_PROJECT_ID`, `TF_STATE_BUCKET`,
-`WIF_PROVIDER`, `TF_PLAN_SA`, `TF_APPLY_SA`; `gh api repos/Tagwuid/infra/environments -q '.environments[].name'`
-shows `dev` and `dev-plan`.
+`WIF_PROVIDER`, `TF_PLAN_SA`, `TF_APPLY_SA`, `DEV_APPROVAL_CONFIGURED`; `gh api repos/Tagwuid/infra/environments -q '.environments[].name'`
+shows `dev` (team plan 6.2: Environments are only `dev` / `prod`).
 
 ## 6. Verify end to end
 
