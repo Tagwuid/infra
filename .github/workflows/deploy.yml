@@ -1,162 +1,187 @@
 name: deploy
 
+# DRAFT (Z12): not yet run against real Cloud Run services. Needs H2-H6 applied
+# and the images from H8. See docs/operations/deploy.md.
+#
+# Deploys one image (tagged with a commit SHA, never latest) to one dev Cloud
+# Run service. Terraform owns the service settings, this workflow owns the image
+# (team plan rule 7). Rollback = run this workflow again with the previous good
+# SHA; a failed deploy also rolls back automatically. The end state is always
+# "100% to the latest ready revision", which is what Terraform declares, so a
+# later terraform apply never moves traffic back to a bad revision.
 on:
   workflow_dispatch:
     inputs:
       service:
-        description: 'Cloud Run service'
-        required: true
+        description: Cloud Run service
         type: choice
         options: [api, worker, ml, live]
+        required: true
       image_sha:
-        description: 'Short commit SHA image tag'
+        description: Image tag = commit SHA (7-40 lowercase hex characters, never latest)
+        type: string
         required: true
-        type: string
-      health_path:
-        description: 'TODO-CONFIRM health endpoint path'
-        required: true
-        default: '/TODO-CONFIRM'
-        type: string
-      rollback_revision:
-        description: 'Optional previous revision name for manual rollback'
-        required: false
-        default: ''
-        type: string
 
 permissions: {}
 
+# One deploy per service at a time; never cancel a running deploy.
 concurrency:
-  group: deploy-${{ inputs.service }}
+  group: deploy-dev-${{ inputs.service }}
   cancel-in-progress: false
 
+env:
+  CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
+  GCLOUD_VERSION: "596.0.1"
+
 jobs:
-  notice:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+  not-configured:
+    name: deploy (not configured)
+    if: >-
+      vars.WIF_PROVIDER == '' || vars.GCP_PROJECT_ID == '' ||
+      (vars.DEPLOY_SA == '' && vars.TF_APPLY_SA == '') || vars.DEV_APPROVAL_CONFIGURED != 'true'
+    runs-on: ubuntu-24.04
+    permissions: {}
     steps:
-      - name: Notice when deploy WIF variables are missing
-        if: ${{ vars.WIF_PROVIDER_NAME == '' || vars.DEPLOY_SERVICE_ACCOUNT == '' }}
+      - name: Deploy skipped until bootstrap is done
         run: |
-          echo "Deploy skipped: configure WIF_PROVIDER_NAME and DEPLOY_SERVICE_ACCOUNT."
-
-  validate:
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    outputs:
-      image: ${{ steps.map.outputs.image }}
-    steps:
-      - name: Validate short SHA
-        env:
-          IMAGE_SHA: ${{ inputs.image_sha }}
-        run: test "$IMAGE_SHA" != "latest" && printf '%s' "$IMAGE_SHA" | grep -Eq '^[0-9a-fA-F]{7,12}$'
-
-      - name: Map service to image repository
-        id: map
-        shell: bash
-        env:
-          SERVICE: ${{ inputs.service }}
-          IMAGE_SHA: ${{ inputs.image_sha }}
-        run: |
-          case "$SERVICE" in
-            api|worker) echo "image=europe-west1-docker.pkg.dev/tagwuid-dev/containers/backend:${IMAGE_SHA}" >> "$GITHUB_OUTPUT";;
-            ml) echo "image=europe-west1-docker.pkg.dev/tagwuid-dev/containers/ai:${IMAGE_SHA}" >> "$GITHUB_OUTPUT";;
-            live) echo "image=europe-west1-docker.pkg.dev/tagwuid-dev/containers/live:${IMAGE_SHA}" >> "$GITHUB_OUTPUT";;
-          esac
+          msg="Deploy skipped: set WIF_PROVIDER, GCP_PROJECT_ID, DEPLOY_SA (or TF_APPLY_SA) and DEV_APPROVAL_CONFIGURED=true."
+          echo "::notice::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    if: ${{ inputs.rollback_revision == '' && vars.WIF_PROVIDER_NAME != '' && vars.DEPLOY_SERVICE_ACCOUNT != '' }}
+    name: deploy ${{ inputs.service }} to dev
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.WIF_PROVIDER != '' && vars.GCP_PROJECT_ID != '' &&
+      (vars.DEPLOY_SA != '' || vars.TF_APPLY_SA != '') && vars.DEV_APPROVAL_CONFIGURED == 'true'
+    runs-on: ubuntu-24.04
+    environment: dev # required reviewers, main only
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
-    runs-on: ubuntu-latest
-    needs: validate
-    environment: dev
+    env:
+      SERVICE: ${{ inputs.service }}
+      IMAGE_SHA: ${{ inputs.image_sha }}
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || 'europe-west1' }} # D1
+      # TODO-CONFIRM (H8/H11): health paths of the public services. Unset = no HTTP check
+      # (the Cloud Run startup probe still gates readiness).
+      HEALTH_PATH_API: ${{ vars.HEALTH_PATH_API }}
+      HEALTH_PATH_LIVE: ${{ vars.HEALTH_PATH_LIVE }}
     steps:
-      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER_NAME }}
-          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+      - name: Validate inputs and resolve the image
+        id: image
+        run: |
+          set -euo pipefail
+          if ! [[ "$IMAGE_SHA" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::image_sha must be 7-40 lowercase hex characters (a commit SHA)"; exit 1
+          fi
+          # Images per team plan 6.2: api and worker share backend, ml is ai, live is live.
+          case "$SERVICE" in
+            api | worker) image_name=backend ;;
+            ml) image_name=ai ;;
+            live) image_name=live ;;
+            *) echo "::error::unknown service"; exit 1 ;;
+          esac
+          case "$SERVICE" in
+            api) health_path="$HEALTH_PATH_API" ;;
+            live) health_path="$HEALTH_PATH_LIVE" ;;
+            *) health_path="" ;; # worker is internal and ml needs an identity token: readiness only
+          esac
+          {
+            echo "uri=${REGION}-docker.pkg.dev/${PROJECT_ID}/containers/${image_name}:${IMAGE_SHA}"
+            echo "health_path=${health_path}"
+            echo "tag=sha-${IMAGE_SHA:0:7}"
+          } >> "$GITHUB_OUTPUT"
 
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c102b
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          project_id: tagwuid-dev
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          # TODO-CONFIRM: a dedicated deploy identity. Until then the apply SA is used;
+          # its WIF binding already requires repo infra + ref main + environment dev.
+          service_account: ${{ vars.DEPLOY_SA || vars.TF_APPLY_SA }}
 
-      - name: Record previous revision
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          version: ${{ env.GCLOUD_VERSION }}
+
+      - name: Check the image exists
+        env:
+          IMAGE: ${{ steps.image.outputs.uri }}
+        run: gcloud artifacts docker images describe "$IMAGE" --project "$PROJECT_ID" --format='value(image_summary.digest)'
+
+      - name: Record the image now serving
         id: previous
+        run: |
+          set -euo pipefail
+          prev="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
+            --format='value(spec.template.spec.containers[0].image)')"
+          [ -n "$prev" ] || { echo "::error::service $SERVICE not found (apply Terraform first)"; exit 1; }
+          echo "image=$prev" >> "$GITHUB_OUTPUT"
+          echo "Previous image: \`$prev\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy candidate revision with no traffic
         env:
-          SERVICE: ${{ inputs.service }}
+          IMAGE: ${{ steps.image.outputs.uri }}
+          TAG: ${{ steps.image.outputs.tag }}
+        # gcloud waits until the revision is Ready, i.e. the startup probe passed.
         run: |
-          previous=$(gcloud run services describe "$SERVICE" --region=europe-west1 --format='value(status.traffic[0].revisionName)' 2>/dev/null || true)
-          echo "revision=$previous" >> "$GITHUB_OUTPUT"
+          gcloud run deploy "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
+            --image "$IMAGE" --no-traffic --tag "$TAG" --quiet
 
-      - name: Deploy new revision with no traffic
+      - name: Health check the candidate (tag URL)
+        if: steps.image.outputs.health_path != ''
         env:
-          SERVICE: ${{ inputs.service }}
-          IMAGE_SHA: ${{ inputs.image_sha }}
-          IMAGE: ${{ needs.validate.outputs.image }}
+          TAG: ${{ steps.image.outputs.tag }}
+          HEALTH_PATH: ${{ steps.image.outputs.health_path }}
         run: |
-          gcloud run deploy "$SERVICE" \
-            --region=europe-west1 \
-            --image="$IMAGE" \
-            --no-traffic \
-            --tag="sha-$IMAGE_SHA"
+          set -euo pipefail
+          url="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format=json \
+            | jq -r --arg t "$TAG" '.status.traffic[] | select(.tag == $t) | .url')"
+          [ -n "$url" ] || { echo "::error::no URL for tag $TAG"; exit 1; }
+          curl -fsS --max-time 10 --retry 5 --retry-all-errors --retry-delay 5 -o /dev/null "${url}${HEALTH_PATH}"
 
-      - name: Health check tagged revision
+      - name: Warn when no HTTP health check ran
+        if: steps.image.outputs.health_path == ''
+        run: echo "::warning::No HTTP health check for $SERVICE (internal service or HEALTH_PATH_* not set); only the startup probe gated this deploy."
+
+      # Live: open WebSocket sessions on the old revision are not migrated. The
+      # app reconnects and resumes from the last confirmed index (D9).
+      - name: Promote (100% to latest) and remove the tag
         env:
-          SERVICE: ${{ inputs.service }}
-          HEALTH_PATH: ${{ inputs.health_path }}
-          IMAGE_SHA: ${{ inputs.image_sha }}
+          TAG: ${{ steps.image.outputs.tag }}
         run: |
-          revision_url="$(gcloud run services describe "$SERVICE" --region=europe-west1 --format='json' | jq -r --arg tag "sha-$IMAGE_SHA" '.status.traffic[]? | select(.tag==$tag) | .url')"
-          test -n "$revision_url"
-          token=$(gcloud auth print-identity-token)
-          for attempt in 1 2 3 4 5; do
-            if curl --fail --show-error --location --max-time 30 -H "Authorization: Bearer $token" "${revision_url}${HEALTH_PATH}"; then
-              exit 0
-            fi
-            echo "Health attempt $attempt failed; retrying..."
-          done
-          echo "Tagged revision failed health checks; traffic was not shifted. Run rollback_revision=${{ steps.previous.outputs.revision }} if needed." >&2
-          exit 1
+          set -euo pipefail
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --to-latest --quiet
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --remove-tags "$TAG" --quiet
 
-      - name: Shift traffic
+      - name: Health check after promotion
+        if: steps.image.outputs.health_path != ''
         env:
-          SERVICE: ${{ inputs.service }}
-          IMAGE_SHA: ${{ inputs.image_sha }}
+          HEALTH_PATH: ${{ steps.image.outputs.health_path }}
         run: |
-          gcloud run services update-traffic "$SERVICE" \
-            --region=europe-west1 \
-            --to-tags="sha-$IMAGE_SHA=100"
+          set -euo pipefail
+          url="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+          curl -fsS --max-time 10 --retry 5 --retry-all-errors --retry-delay 5 -o /dev/null "${url}${HEALTH_PATH}"
 
-      - name: Record rollout
-        run: |
-          echo "Previous revision: ${{ steps.previous.outputs.revision }}"
-          echo "New revision: sha-${{ inputs.image_sha }}"
-
-  rollback:
-    if: ${{ inputs.rollback_revision != '' && vars.WIF_PROVIDER_NAME != '' && vars.DEPLOY_SERVICE_ACCOUNT != '' }}
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    environment: dev
-    steps:
-      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER_NAME }}
-          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c102b
-        with:
-          project_id: tagwuid-dev
-
-      - name: Shift traffic to previous revision
+      # Roll back by deploying the previous image again: the service ends at
+      # "100% to latest" on a good image, matching Terraform.
+      - name: Roll back to the previous image
+        if: failure() && steps.previous.outputs.image != ''
         env:
-          SERVICE: ${{ inputs.service }}
-          ROLLBACK_REVISION: ${{ inputs.rollback_revision }}
+          PREVIOUS_IMAGE: ${{ steps.previous.outputs.image }}
+          TAG: ${{ steps.image.outputs.tag }}
         run: |
-          gcloud run services update-traffic "$SERVICE" \
-            --region=europe-west1 \
-            --to-revisions="$ROLLBACK_REVISION=100"
+          set -uo pipefail
+          echo "::error::Deploy failed; rolling back $SERVICE to $PREVIOUS_IMAGE"
+          gcloud run deploy "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --image "$PREVIOUS_IMAGE" --quiet
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --to-latest --quiet
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --remove-tags "$TAG" --quiet || true
+          echo "Rolled back to \`$PREVIOUS_IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary
+        if: success()
+        env:
+          IMAGE: ${{ steps.image.outputs.uri }}
+        run: echo "Deployed \`$IMAGE\` to \`$SERVICE\` (dev)." >> "$GITHUB_STEP_SUMMARY"
