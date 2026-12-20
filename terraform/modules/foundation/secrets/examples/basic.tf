@@ -1,7 +1,9 @@
 module "secrets" {
   source = "../"
 
-  project_id                   = "tagwuid-dev"
-  api_service_account_email    = "sa-api@tagwuid-dev.iam.gserviceaccount.com"
-  worker_service_account_email = "sa-worker@tagwuid-dev.iam.gserviceaccount.com"
+  project_id = "tagwuid-dev"
+  accessor_emails = {
+    api    = "sa-api@tagwuid-dev.iam.gserviceaccount.com"
+    worker = "sa-worker@tagwuid-dev.iam.gserviceaccount.com"
+  }
 }
