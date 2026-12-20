@@ -3,10 +3,7 @@ name: reusable-terraform
 on:
   workflow_call:
 
-permissions:
-  contents: read
-  pull-requests: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: terraform-pr-${{ github.event.pull_request.number || github.run_id }}
@@ -14,6 +11,8 @@ concurrency:
 
 jobs:
   static:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -56,6 +55,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: static
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets['terraform-dev'] }}
     steps:
