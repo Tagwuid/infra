@@ -47,6 +47,3 @@ terraform.rc
 .env
 .env.*
 !.env.example
-
-# Local downloaded tools
-.tools/
