@@ -1,22 +1,47 @@
 # infra
 
-Terraform and deployment automation for Tagwuid infrastructure.
+Terraform and deployment automation for Tagwuid.
 
-- GCP is the compute and data platform in `tagwuid-dev` and future `tagwuid-prod`.
-- Cloudflare R2 provides object storage and CDN delivery.
-- Cloud SQL is the application database; Supabase remains an authentication provider for the MVP.
-- `live` code lives in the `ai` repository and is deployed centrally from this repository.
+- **Google Cloud** (`tagwuid-dev` now, `tagwuid-prod` later, region `europe-west1`): VPC, service
+  accounts, Secret Manager, Artifact Registry, Cloud SQL (PostgreSQL), Memorystore Redis, Cloud Tasks
+  and four Cloud Run services (`api`, `worker`, `ml` on GPU, `live`).
+- **Cloudflare R2** for object storage, with a CDN custom domain for the public bucket.
+- **Supabase Auth** stays the identity provider for the MVP (decision D3). The application database
+  is Cloud SQL, not Supabase. Modal is no longer used: ML runs on Cloud Run GPU.
+- The `live` service code lives in the `ai` repository (decision D6) and is deployed from here.
 
-The proposed repository layout, ownership boundaries, decisions, and dependency order are documented in the team plan. Terraform modules and environment wiring live in [`terraform/`](./terraform/).
+## Layout
 
-See the [reserved domain decision](./docs/decisions/domain.md) for the CDN domain and DNS ownership.
+| Path | Owner | What |
+|---|---|---|
+| `terraform/bootstrap/` | Zeyad | The only two stacks applied from a laptop: state bucket and GitHub WIF |
+| `terraform/modules/foundation/` | Zeyad | APIs, network, service accounts, secrets, Artifact Registry |
+| `terraform/modules/data/`, `tasks/`, `monitoring/` | Abdo | Cloud SQL, Redis, R2/CDN, Cloud Tasks, monitoring, budget |
+| `terraform/modules/compute/` | Hager | The generic `cloud-run-service` module |
+| `terraform/environments/dev/` | Zeyad | Wires the modules together; applied only by GitHub Actions |
+| `.github/workflows/` | Zeyad | Terraform PR checks, Terraform apply, service deploys |
+| `docs/` | everyone | Decisions (`docs/decisions/`), runbooks (`docs/operations/`) |
+
+Terraform is pinned in [`.terraform-version`](./.terraform-version); every stack declares the same
+exact `required_version`, and CI reads the file.
+
+## How changes reach the cloud
+
+1. Open a PR. `terraform-pr` runs fmt, validate, tests and linters, then a read-only `plan` once
+   the GitHub variables from [`docs/operations/bootstrap.md`](./docs/operations/bootstrap.md) exist.
+2. After review and squash merge, `terraform-apply` re-plans and waits for approval in the
+   GitHub Environment `dev` before applying. Nobody applies `environments/` from a laptop.
+3. Images are built in `backend` and `ai` and deployed by `deploy` with an immutable SHA tag.
 
 ## Never commit secrets
 
-This repository is public. Store secret values only in Google Secret Manager or GitHub Actions secrets. Commit secret names and IAM relationships, never values, `.tfstate`, `.terraform/`, or secret `.tfvars` files.
+This repository is public. Commit secret **names** and IAM relationships only. Never commit secret
+values, `.tfstate`, `.terraform/`, plan files, or `.tfvars` files with real values. Secret values are
+added to Secret Manager out of band; CI credentials live in GitHub Environment secrets.
 
-## Manual preflight
+## Before the first bootstrap
 
-Run [`scripts/preflight.sh`](./scripts/preflight.sh) locally before the first infrastructure bootstrap. It performs only read-only checks and does not change GCP resources.
+Run [`scripts/preflight.sh`](./scripts/preflight.sh). It is read-only and changes nothing in GCP.
 
-Part of [Tagwuid](https://github.com/Tagwuid). How we work: [CONTRIBUTING](https://github.com/Tagwuid/.github/blob/main/CONTRIBUTING.md).
+Part of [Tagwuid](https://github.com/Tagwuid). How we work:
+[CONTRIBUTING](https://github.com/Tagwuid/.github/blob/main/CONTRIBUTING.md).
