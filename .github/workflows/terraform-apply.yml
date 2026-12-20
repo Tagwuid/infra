@@ -2,7 +2,7 @@ name: terraform-apply
 
 # Applies terraform/environments/dev after a merge to main (or by hand from
 # main). Two jobs:
-#   1. plan dev  - read-only plan with sa-terraform-plan (environment dev-plan);
+#   1. plan dev  - read-only plan with sa-terraform-plan (no Environment);
 #                  the risky-change summary is written to the run summary.
 #   2. apply dev - waits for a required reviewer (environment dev), plans again
 #                  with sa-terraform-apply, refuses to apply if the set of
@@ -51,7 +51,7 @@ jobs:
       vars.WIF_PROVIDER != '' && vars.TF_PLAN_SA != '' && vars.TF_APPLY_SA != '' &&
       vars.GCP_PROJECT_ID != '' && vars.TF_STATE_BUCKET != '' && vars.DEV_APPROVAL_CONFIGURED == 'true'
     runs-on: ubuntu-24.04
-    environment: dev-plan # read-only Cloudflare token, no reviewers
+    # No Environment: this job only reads; the Cloudflare token is read-only.
     permissions:
       contents: read
       id-token: write
@@ -63,7 +63,7 @@ jobs:
       TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
       TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TF_VAR_cdn_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_READ }}
       STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
     defaults:
       run:
