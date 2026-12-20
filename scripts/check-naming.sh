@@ -52,8 +52,8 @@ while IFS= read -r -d '' tf_file; do
     [[ "$ident" =~ ^[a-z][a-z0-9_]*$ ]] || report "$tf_file" "identifier '$ident' is not snake_case"
   done < <(sed -nE 's/^(resource|data)[[:space:]]+"[^"]+"[[:space:]]+"([^"]+)".*/\2/p; s/^(variable|output|module)[[:space:]]+"([^"]+)".*/\2/p' "$tf_file")
 
-  # Primitive roles are never allowed.
-  if grep -nE '"roles/(owner|editor|viewer)"' "$tf_file" >/dev/null; then
+  # Primitive roles are never allowed (validation deny-lists that name them are fine).
+  if grep -E '"roles/(owner|editor|viewer)"' "$tf_file" | grep -vE 'condition[[:space:]]*=' >/dev/null; then
     report "$tf_file" "primitive role (owner/editor/viewer)"
   fi
 
