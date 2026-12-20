@@ -28,6 +28,18 @@ Status: read-only review of `main` at `c3c522a` (PRs #51–#58 merged). Teammate
 | Lock platforms | existing module lock files | provider hashes do not explicitly list all three required platforms | linux_amd64, darwin_arm64, darwin_amd64 coverage required | HIGH | Zeyad/Abdo | NO | Generate locks on each platform or verify provider hashes in CI | (a) Zeyad fixes now |
 | tfvars identifiers | `terraform/environments/dev/dev.tfvars.example` | example contains placeholder account/zone values only | real identifiers must come from GitHub Environment variables in CI | MEDIUM | Zeyad/team | NO | External real `dev.tfvars` is not tracked; move real IDs to TF_VAR_* if present | (b) keep placeholders and document environment variables |
 
+## Final follow-up status
+
+Audit updated for `main` at `c3c522a` and Hager branch `feat/H2-cloud-run-service`. Hager's generic module is in scope as an interface consumer; no Hager resource names or interfaces were changed.
+
+| Hager/Abdo finding | Evidence | Severity | Stateful risk | Action |
+|---|---|---|---|---|
+| Hager compute module | `terraform/modules/compute/cloud-run-service/main.tf` | MEDIUM | NO | Keep module interface; Z11 must wire four instances only after H3-H6 contracts exist. |
+| Cloud SQL database/name | Z11 passes `tajweed` and `tajweed-dev-postgres` defaults | HIGH | YES | Abdo-owned; defer rename and migration/replacement decision. |
+| Redis name | Z11 passes `tajweed-dev-redis`; Abdo module owns `cache` intent | HIGH | YES | Abdo-owned; defer rename. |
+| R2 names | Existing private/public bucket names differ from plan examples | HIGH | YES | Keep existing names unless team approves migration/replacement. |
+| Hager latest image rule | H2 must ignore later image changes; Z12 deploys explicit immutable SHA and must not use `latest` | HIGH | NO | Retain and verify in Hager follow-up. |
+
 ## Summary
 
 - Zeyad/Abdo follow-up: review and fix clear Z6/Z7/Z8/Z11 defects without rewriting teammates' modules from this branch.
