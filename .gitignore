@@ -47,3 +47,13 @@ terraform.rc
 .env
 .env.*
 !.env.example
+
+# Terraform plan files: they contain resource attributes and may contain secret values
+*.tfplan
+*.tfplan.json
+tfplan
+tfplan.*
+plan.out
+
+# Local tool downloads
+.tools/
