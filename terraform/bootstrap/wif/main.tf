@@ -25,10 +25,15 @@ locals {
     "assertion.sub.endsWith(':environment:${var.apply_environment}')",
   ])
 
-  plan_roles = concat(var.base_plan_roles, var.enable_pending_module_roles ? var.pending_plan_roles : [])
+  plan_roles = concat(
+    var.base_plan_roles,
+    var.enable_pending_module_roles ? var.pending_plan_roles : [],
+    var.enable_monitoring_roles ? ["roles/monitoring.viewer"] : [],
+  )
   apply_roles = concat(
     var.base_apply_roles,
     var.enable_pending_module_roles ? var.pending_apply_roles : [],
+    var.enable_monitoring_roles ? ["roles/monitoring.editor"] : [],
   )
 }
 
@@ -111,6 +116,21 @@ resource "google_storage_bucket_iam_member" "terraform_apply_state_write" {
 }
 
 # ---- project roles ----
+
+# Refreshing a Redis instance with AUTH reads its AUTH string, which
+# roles/redis.viewer excludes. This role adds that single permission.
+resource "google_project_iam_custom_role" "terraform_plan_redis_auth" {
+  project     = var.project_id
+  role_id     = "terraformPlanRedisAuth"
+  title       = "Terraform plan: read Redis AUTH string"
+  permissions = ["redis.instances.getAuthString"]
+}
+
+resource "google_project_iam_member" "terraform_plan_redis_auth" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.terraform_plan_redis_auth.name
+  member  = google_service_account.terraform_plan.member
+}
 
 resource "google_project_iam_member" "terraform_plan" {
   for_each = toset(local.plan_roles)

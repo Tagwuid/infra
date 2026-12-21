@@ -94,9 +94,9 @@ variable "base_plan_roles" {
 }
 
 variable "pending_plan_roles" {
-  description = "Read-only roles for modules not yet merged (H2 Cloud Run, A5 Cloud Tasks, A6/A7 monitoring)."
+  description = "Read-only roles for modules not yet merged (H2 Cloud Run, A5 Cloud Tasks)."
   type        = list(string)
-  default     = ["roles/run.viewer", "roles/cloudtasks.viewer", "roles/monitoring.viewer"]
+  default     = ["roles/run.viewer", "roles/cloudtasks.viewer"]
 
   validation {
     condition     = alltrue([for r in var.pending_plan_roles : !can(regex("(?i)(admin|editor|writer|owner|accessor|user$|^roles/viewer$)", r))])
@@ -125,13 +125,12 @@ variable "base_apply_roles" {
 }
 
 variable "pending_apply_roles" {
-  description = "Apply roles for modules not yet merged: H2 (run.admin + actAs runtime SAs), A5 (Cloud Tasks queue and its IAM), A6/A7 (monitoring)."
+  description = "Apply roles for modules not yet merged: H2 (run.admin + actAs runtime SAs), A5 (Cloud Tasks queue and its IAM)."
   type        = list(string)
   default = [
     "roles/run.admin",
     "roles/iam.serviceAccountUser",
     "roles/cloudtasks.admin",
-    "roles/monitoring.editor",
   ]
 
   validation {
@@ -141,7 +140,13 @@ variable "pending_apply_roles" {
 }
 
 variable "enable_pending_module_roles" {
-  description = "Grant the pending plan/apply roles. Set true (and re-apply this stack) when H2, A5 or A6/A7 merge."
+  description = "Grant the roles for Cloud Run (H2) and Cloud Tasks (A5)."
+  type        = bool
+  default     = true
+}
+
+variable "enable_monitoring_roles" {
+  description = "Grant the monitoring roles for A6/A7."
   type        = bool
   default     = false
 }

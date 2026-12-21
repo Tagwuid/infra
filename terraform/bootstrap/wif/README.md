@@ -37,8 +37,10 @@ The repository uses GitHub's immutable subject format
 
 `sa-terraform-plan`: `browser`, `serviceusage.serviceUsageViewer`, `compute.networkViewer`,
 `servicenetworking.viewer`, `iam.serviceAccountViewer`, `iam.securityReviewer`,
-`secretmanager.viewer`, `artifactregistry.reader`, `cloudsql.viewer`, `redis.viewer`. No role can
-read secret payloads or write. Plans run with `-lock=false` because the identity cannot write the
+`secretmanager.viewer`, `artifactregistry.reader`, `cloudsql.viewer`, `redis.viewer`, plus the
+custom role `terraformPlanRedisAuth` (`redis.instances.getAuthString` only). `environments/dev` also
+grants it `secretmanager.secretAccessor` on `REDIS_AUTH` only. It cannot write or read any other
+secret. Plans run with `-lock=false` because the identity cannot write the
 state lock object.
 
 `sa-terraform-apply`: `serviceusage.serviceUsageAdmin`, `compute.networkAdmin`,
@@ -46,9 +48,10 @@ state lock object.
 `artifactregistry.admin`, `cloudsql.admin`, `redis.admin`, plus `resourcemanager.projectIamAdmin`
 with a condition that only allows changing `roles/cloudtasks.enqueuer` and `roles/cloudsql.client`.
 
-Set `enable_pending_module_roles = true` and re-apply this stack when H2 (Cloud Run), A5 (Cloud
-Tasks) or A6/A7 (monitoring) merge. It adds `run.viewer`/`cloudtasks.viewer`/`monitoring.viewer`
-for plan, and `run.admin`, `iam.serviceAccountUser`, `cloudtasks.admin`, `monitoring.editor` for apply.
+`enable_pending_module_roles` (default `true`) adds `run.viewer`/`cloudtasks.viewer` for plan, and
+`run.admin`, `iam.serviceAccountUser`, `cloudtasks.admin` for apply. Monitoring roles are kept off
+by default; set `enable_monitoring_roles = true` to add `monitoring.viewer` for plan and
+`monitoring.editor` for apply (A6/A7).
 
 ## Inputs
 
@@ -63,7 +66,8 @@ for plan, and `run.admin`, `iam.serviceAccountUser`, `cloudtasks.admin`, `monito
 | `state_bucket_name` | `null` (`<project_id>-tfstate`) | state bucket |
 | `base_plan_roles`, `pending_plan_roles` | see above | validated read-only |
 | `base_apply_roles`, `pending_apply_roles` | see above | validated non-primitive |
-| `enable_pending_module_roles` | `false` | add pending roles |
+| `enable_pending_module_roles` | `true` | add Cloud Run and Tasks roles |
+| `enable_monitoring_roles` | `false` | add monitoring roles for plan and apply (A6/A7) |
 | `grantable_project_roles` | `cloudtasks.enqueuer`, `cloudsql.client` | roles apply may grant |
 
 ## Outputs

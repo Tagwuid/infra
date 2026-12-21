@@ -111,16 +111,43 @@ run "apply_identity_has_no_primitive_roles_and_bounded_iam_admin" {
   }
 }
 
-run "pending_roles_are_opt_in" {
+run "module_roles_are_granted_by_default" {
   command = plan
-
-  variables {
-    enable_pending_module_roles = true
-  }
 
   assert {
     condition     = contains(keys(google_project_iam_member.terraform_apply), "roles/run.admin") && contains(keys(google_project_iam_member.terraform_plan), "roles/run.viewer")
-    error_message = "Pending roles must be added when enabled."
+    error_message = "Cloud Run roles must be granted by default."
+  }
+}
+
+run "monitoring_roles_are_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition     = !contains(keys(google_project_iam_member.terraform_plan), "roles/monitoring.viewer") && !contains(keys(google_project_iam_member.terraform_apply), "roles/monitoring.editor")
+    error_message = "Monitoring roles must be disabled by default."
+  }
+}
+
+run "monitoring_roles_can_be_enabled" {
+  command = plan
+
+  variables {
+    enable_monitoring_roles = true
+  }
+
+  assert {
+    condition     = contains(keys(google_project_iam_member.terraform_plan), "roles/monitoring.viewer") && contains(keys(google_project_iam_member.terraform_apply), "roles/monitoring.editor")
+    error_message = "Enabling monitoring roles must grant the plan viewer and apply editor roles."
+  }
+}
+
+run "plan_redis_role_has_one_permission" {
+  command = plan
+
+  assert {
+    condition     = google_project_iam_custom_role.terraform_plan_redis_auth.permissions == toset(["redis.instances.getAuthString"])
+    error_message = "The custom plan role must only read the Redis AUTH string."
   }
 }
 
