@@ -4,11 +4,11 @@
 #    ├─ network ──────┬─ cloud-sql
 #    │                └─ redis
 #    ├─ service-accounts ─ secrets
-#    │        └─────────── cloud-tasks (A5, not merged yet)
+#    │        └─────────── cloud-tasks (A5)
 #    ├─ artifact-registry
 #    └─ r2 / cdn (Cloudflare)
 #                 ▼
-#   cloud-run-service: ml -> worker -> api, live -> api   (compute.tf, H2-H6)
+#   cloud-run-service: ml -> worker -> api, live -> api   (compute.tf)
 #
 # Modules talk only through outputs (rule 4). Every GCP module waits for the APIs.
 
@@ -66,12 +66,15 @@ module "service_accounts" {
 
   project_id                   = var.project_id
   github_wif_pool_name         = data.terraform_remote_state.wif.outputs.pool_name
-  grant_project_level_enqueuer = true # set false when A5 grants enqueue on the queue
+  grant_project_level_enqueuer = false # the cloud-tasks module grants it on the queue
 }
 
 module "secrets" {
   source     = "../../modules/foundation/secrets"
-  depends_on = [module.project_services]
+  depends_on = [
+    module.project_services,
+    module.service_accounts,
+  ]
 
   project_id        = var.project_id
   env               = local.env
@@ -95,7 +98,10 @@ resource "google_secret_manager_secret_iam_member" "terraform_plan_redis_auth" {
 
 module "artifact_registry" {
   source     = "../../modules/foundation/artifact-registry"
-  depends_on = [module.project_services]
+  depends_on = [
+    module.project_services,
+    module.service_accounts,
+  ]
 
   project_id               = var.project_id
   env                      = local.env
@@ -122,7 +128,11 @@ module "cloud_sql" {
 
 module "redis" {
   source     = "../../modules/data/redis"
-  depends_on = [module.project_services, module.network]
+  depends_on = [
+    module.project_services,
+    module.network,
+    module.secrets,
+  ]
 
   project_id          = var.project_id
   name                = var.redis_name
@@ -160,6 +170,7 @@ module "r2" {
 # The zone must be Active in Cloudflare first (docs/decisions/domain.md).
 module "cdn" {
   source = "../../modules/data/cdn"
+  depends_on = [module.r2]
 
   account_id         = var.cloudflare_account_id
   zone_id            = var.cdn_zone_id
@@ -170,13 +181,32 @@ module "cdn" {
 }
 
 # ---------------------------------------------------------------- tasks (Abdo, A5)
-# TODO(A5): enable when terraform/modules/tasks/cloud-tasks is merged.
-# module "cloud_tasks" {
-#   source     = "../../modules/tasks/cloud-tasks"
-#   depends_on = [module.project_services]
-#
-#   project_id          = var.project_id
-#   region              = var.region
-#   name                = "analysis-jobs"
-#   enqueuer_member     = "serviceAccount:${module.service_accounts.api_email}"
-# }
+# TODO-CONFIRM (backend team): retry, rate and timeout values.
+module "cloud_tasks" {
+  source     = "../../modules/tasks/cloud-tasks"
+  depends_on = [
+    module.project_services,
+    module.service_accounts,
+  ]
+
+  project_id                = var.project_id
+  location                  = var.region
+  queue_name                = "analysis-jobs"
+  api_service_account_email = module.service_accounts.api_email
+
+  worker_timeout_seconds    = 540 # same as the worker service in compute.tf
+  dispatch_deadline_seconds = 600
+
+  retry_config = {
+    max_attempts               = 5
+    max_retry_duration_seconds = 3600
+    min_backoff_seconds        = 10
+    max_backoff_seconds        = 300
+    max_doublings              = 5
+  }
+
+  rate_limits = {
+    max_dispatches_per_second = 5
+    max_concurrent_dispatches = 3
+  }
+}
