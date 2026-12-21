@@ -16,6 +16,8 @@ locals {
   env          = "dev"
   state_bucket = coalesce(var.state_bucket, "${var.project_id}-tfstate")
 
+  plan_email = try(data.terraform_remote_state.wif.outputs.plan_service_account_email, null)
+
   labels = {
     app        = "tagwuid"
     env        = local.env
@@ -33,7 +35,8 @@ data "terraform_remote_state" "wif" {
   }
 
   defaults = {
-    pool_name = null
+    pool_name                  = null
+    plan_service_account_email = null
   }
 }
 
@@ -77,6 +80,17 @@ module "secrets" {
     api    = module.service_accounts.api_email
     worker = module.service_accounts.worker_email
   }
+}
+
+# sa-terraform-plan must read the one secret version Terraform manages
+# (REDIS_AUTH, written by the redis module) to refresh it. No other secret.
+resource "google_secret_manager_secret_iam_member" "terraform_plan_redis_auth" {
+  count = local.plan_email == null ? 0 : 1
+
+  project   = var.project_id
+  secret_id = module.secrets.redis_auth_secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${local.plan_email}"
 }
 
 module "artifact_registry" {

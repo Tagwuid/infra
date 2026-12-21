@@ -19,7 +19,8 @@ override_data {
   target = data.terraform_remote_state.wif
   values = {
     outputs = {
-      pool_name = "projects/123456789/locations/global/workloadIdentityPools/tagwuid-github"
+      pool_name                  = "projects/123456789/locations/global/workloadIdentityPools/tagwuid-github"
+      plan_service_account_email = "sa-terraform-plan@tagwuid-dev.iam.gserviceaccount.com"
     }
   }
 }
@@ -62,6 +63,15 @@ run "dev_wiring_is_complete" {
   assert {
     condition     = local.state_bucket == "tagwuid-dev-tfstate"
     error_message = "The state bucket must default to <project-id>-tfstate."
+  }
+}
+
+run "plan_identity_reads_only_redis_auth" {
+  command = apply
+
+  assert {
+    condition     = google_secret_manager_secret_iam_member.terraform_plan_redis_auth[0].secret_id == module.secrets.redis_auth_secret_id
+    error_message = "sa-terraform-plan may only read the REDIS_AUTH secret."
   }
 }
 
