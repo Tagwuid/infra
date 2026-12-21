@@ -61,6 +61,11 @@ run "dev_wiring_is_complete" {
   }
 
   assert {
+    condition     = toset(keys(output.service_urls)) == toset(["api", "worker", "ml", "live"])
+    error_message = "All four Cloud Run services must be wired."
+  }
+
+  assert {
     condition     = local.state_bucket == "tagwuid-dev-tfstate"
     error_message = "The state bucket must default to <project-id>-tfstate."
   }

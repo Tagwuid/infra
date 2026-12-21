@@ -75,6 +75,10 @@ variable "secrets" {
       description = "R2 S3 secret access key, scoped to the Tagwuid buckets (A4)."
       accessors   = ["api", "worker"]
     }
+    R2_ENDPOINT = {
+      description = "R2 S3 endpoint. Contains the Cloudflare account ID. Written by environments/dev."
+      accessors   = ["api", "worker"]
+    }
     TICKET_SIGNING_KEY = {
       description = "Private key that signs live session tickets. Only api may read it; live gets the public key as plain config."
       accessors   = ["api"]

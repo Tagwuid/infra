@@ -14,7 +14,7 @@ run "secret_matrix" {
   assert {
     condition = length(setsubtract([
       "DATABASE_URL", "REDIS_AUTH", "REDIS_CA", "TICKET_SIGNING_KEY", "R2_ACCESS_KEY_ID",
-      "R2_SECRET_ACCESS_KEY", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY",
+      "R2_SECRET_ACCESS_KEY", "R2_ENDPOINT", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY",
       "PUSH_NOTIFICATION_TOKEN",
     ], keys(google_secret_manager_secret.this))) == 0
     error_message = "Every secret listed in Z8 must exist."
