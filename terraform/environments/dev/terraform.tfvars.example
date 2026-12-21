@@ -1,0 +1,11 @@
+# Example values for local `terraform validate` / tests only. NEVER put real
+# values in a committed file. CI does not use tfvars: it passes TF_VAR_* from
+# GitHub variables (project) and secrets (Cloudflare IDs).
+# environments/ is applied only by GitHub Actions (rule 7).
+
+project_id = "tagwuid-dev"
+
+# Cloudflare IDs: dummy 32-hex placeholders. Real values live only in GitHub secrets.
+cloudflare_account_id = "00000000000000000000000000000000"
+cdn_zone_id           = "00000000000000000000000000000000"
+cdn_domain            = "cdn.example.com"

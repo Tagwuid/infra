@@ -1,8 +1,0 @@
-project_id                   = "YOUR_GCP_PROJECT_ID"
-cloud_sql_tier               = "REPLACE_WITH_CLOUD_SQL_TIER"
-cloudflare_account_id        = "00000000000000000000000000000000"
-cdn_zone_id                  = "00000000000000000000000000000000"
-cdn_domain                   = "cdn.example.com"
-r2_private_bucket_name       = "example-private-audio"
-r2_public_bucket_name        = "example-public-assets"
-subnet_cidr                  = "10.0.0.0/24"
