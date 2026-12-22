@@ -11,7 +11,7 @@ recovery steps: [`docs/operations/bootstrap.md`](../../../docs/operations/bootst
 | Name | `<project-id>-tfstate`, e.g. `tagwuid-dev-tfstate` (rule 6.2) |
 | Location | `europe-west1` (D1) |
 | Access | uniform bucket-level access, public access prevention **enforced** |
-| Versioning | on; old versions deleted after 30 days, at most 50 kept per object |
+| Versioning | on; live saved plans expire after 7 days, their noncurrent versions after 1 day; old state versions deleted after 30 days, at most 50 kept per object |
 | Destroy | `prevent_destroy = true`, `force_destroy = false` |
 
 The bucket stores its own state under the prefix `bootstrap/state-bucket` (see `backend.tf`); the
@@ -19,6 +19,9 @@ first apply uses a temporary local backend and is then migrated into the bucket.
 
 IAM on the bucket is **not** set here: `bootstrap/wif` grants the plan identity read access and the
 apply identity write access, so this stack has no dependency on the identities.
+
+The saved-plan lifecycle rules match only the `tfplans/` prefix. Terraform state objects are not
+subject to those 7-day/1-day rules.
 
 ## Inputs
 

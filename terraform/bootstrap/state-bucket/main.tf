@@ -31,6 +31,31 @@ resource "google_storage_bucket" "terraform_state" {
     }
 
     condition {
+      age            = 7
+      matches_prefix = ["tfplans/"]
+      with_state     = "LIVE"
+    }
+  }
+
+  # Saved plans are sensitive and should not outlive their manual apply window.
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+
+    condition {
+      days_since_noncurrent_time = 1
+      matches_prefix             = ["tfplans/"]
+      with_state                 = "ARCHIVED"
+    }
+  }
+
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+
+    condition {
       with_state                 = "ARCHIVED"
       days_since_noncurrent_time = var.noncurrent_version_days
     }

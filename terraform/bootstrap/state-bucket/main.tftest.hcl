@@ -38,8 +38,28 @@ run "state_bucket_is_private_versioned_and_protected" {
   }
 
   assert {
-    condition     = alltrue(flatten([for r in google_storage_bucket.terraform_state.lifecycle_rule : [for c in r.condition : c.with_state == "ARCHIVED"]]))
-    error_message = "Lifecycle rules may only delete noncurrent versions, never the live state."
+    condition     = alltrue(flatten([for rule in slice(google_storage_bucket.terraform_state.lifecycle_rule, 2, length(google_storage_bucket.terraform_state.lifecycle_rule)) : [for condition in rule.condition : condition.with_state == "ARCHIVED"]]))
+    error_message = "Terraform state lifecycle rules must only delete archived versions."
+  }
+
+  assert {
+    condition = length(flatten([
+      for rule in google_storage_bucket.terraform_state.lifecycle_rule : [
+        for condition in rule.condition : condition
+        if condition.with_state == "LIVE" && condition.age == 7 && try(condition.matches_prefix[0], "") == "tfplans/"
+      ]
+    ])) == 1
+    error_message = "Live saved plans must expire after 7 days, without affecting state objects."
+  }
+
+  assert {
+    condition = length(flatten([
+      for rule in google_storage_bucket.terraform_state.lifecycle_rule : [
+        for condition in rule.condition : condition
+        if condition.with_state == "ARCHIVED" && condition.days_since_noncurrent_time == 1 && try(condition.matches_prefix[0], "") == "tfplans/"
+      ]
+    ])) == 1
+    error_message = "Noncurrent saved plans must expire after 1 day."
   }
 }
 

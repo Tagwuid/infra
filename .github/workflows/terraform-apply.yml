@@ -1,0 +1,37 @@
+name: Terraform Apply
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Terraform environment
+        type: choice
+        options: [dev]
+        default: dev
+        required: true
+      action:
+        description: Plan the current commit or apply its saved plan
+        type: choice
+        options: [plan, apply]
+        default: plan
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: terraform-${{ github.event.inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/reusable-terraform.yml
+    with:
+      environment: ${{ github.event.inputs.environment || 'dev' }}
+      mode: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'plan' }}
+    secrets: inherit
