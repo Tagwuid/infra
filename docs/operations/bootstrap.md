@@ -73,6 +73,20 @@ cd -
 
 Check: `gcloud storage ls "gs://$STATE_BUCKET/bootstrap/state-bucket/"` lists `default.tfstate`.
 
+For an already-bootstrapped bucket, apply the saved-plan lifecycle update manually from the
+`main` commit after reviewing the change. Live plans expire after 7 days, noncurrent plan versions
+after 1 day, and Terraform state objects are unaffected. It matches only objects under `tfplans/`:
+
+```sh
+cd terraform/bootstrap/state-bucket
+terraform init -lockfile=readonly -backend-config="bucket=$STATE_BUCKET"
+terraform plan -var="project_id=$PROJECT_ID" -out=expiry.tfplan
+# Review: only the bucket lifecycle configuration should change.
+terraform apply expiry.tfplan
+rm expiry.tfplan
+cd -
+```
+
 ## 3. Z5: Workload Identity Federation
 
 ```sh
@@ -124,49 +138,72 @@ Never import or apply `environments/dev` from a laptop otherwise. See
 Variables and Environments (dry run first, then `--apply`; the script prints every call):
 
 ```sh
-export GCP_PROJECT_ID="$PROJECT_ID"
-export WIF_PROVIDER="$(terraform -chdir=terraform/bootstrap/wif output -raw provider_name)"
-export TF_PLAN_SA="$(terraform -chdir=terraform/bootstrap/wif output -raw plan_service_account_email)"
-export TF_APPLY_SA="$(terraform -chdir=terraform/bootstrap/wif output -raw apply_service_account_email)"
-export DEV_REVIEWERS="<numeric GitHub user IDs, space separated>"   # gh api users/<login> -q .id
+export DEV_GCP_PROJECT_ID="$PROJECT_ID"
+export DEV_WIF_PROVIDER="$(terraform -chdir=terraform/bootstrap/wif output -raw provider_name)"
+export DEV_TF_PLAN_SA="$(terraform -chdir=terraform/bootstrap/wif output -raw plan_service_account_email)"
+export DEV_TF_APPLY_SA="$(terraform -chdir=terraform/bootstrap/wif output -raw apply_service_account_email)"
 scripts/configure-github.sh            # dry run
 scripts/configure-github.sh --apply    # needs a repository admin token
 ```
 
+The script sets only the `DEV_*` repository variables and creates the `dev` GitHub Environment
+with no required reviewers and deployments restricted to `main`. PR jobs do not use a GitHub
+Environment. Dev plan runs therefore do not wait for approval; applying still requires a manual
+workflow dispatch.
+
 Secrets: type each value at the prompt, never on the command line, so it stays out of shell history:
 
 ```sh
-gh secret set CLOUDFLARE_ACCOUNT_ID --repo Tagwuid/infra                  # repository secret
-gh secret set CLOUDFLARE_ZONE_ID    --repo Tagwuid/infra                  # repository secret
-gh secret set CLOUDFLARE_API_TOKEN_READ --repo Tagwuid/infra             # repository secret, READ-ONLY token
-gh secret set CLOUDFLARE_API_TOKEN --repo Tagwuid/infra --env dev       # environment secret, edit token
+gh secret set DEV_CLOUDFLARE_ACCOUNT_ID --repo Tagwuid/infra
+gh secret set DEV_CLOUDFLARE_ZONE_ID --repo Tagwuid/infra
+gh secret set DEV_CLOUDFLARE_API_TOKEN_READ --repo Tagwuid/infra
+gh secret set DEV_CLOUDFLARE_API_TOKEN --repo Tagwuid/infra --env dev
 ```
 
-The two tokens: `CLOUDFLARE_API_TOKEN_READ` needs only *Workers R2 Storage Read* and *Zone Read* (plans
-run on every PR, so it is a repository secret); the `dev` environment token needs *Workers R2 Storage Edit*, *Zone Read* and *DNS Edit*
-(docs/decisions/domain.md). The account and zone IDs are stored as secrets, not variables, so they
-are masked in the public workflow logs.
+The read token needs only *Workers R2 Storage Read* and *Zone Read* (PR jobs have no GitHub
+Environment, so it is a repository secret). The dev apply token needs *Workers R2 Storage Edit*,
+*Zone Read* and *DNS Edit* (docs/decisions/domain.md). The account and zone IDs are also repository
+secrets so PR plans can read them; their names are environment-prefixed to prevent accidental
+cross-environment fallback. Production is not configured in this change; future prod secrets must
+use separate `PROD_CLOUDFLARE_*` names, even if a value is initially the same.
 
-Check: `gh variable list --repo Tagwuid/infra` shows `GCP_PROJECT_ID`, `TF_STATE_BUCKET`,
-`WIF_PROVIDER`, `TF_PLAN_SA`, `TF_APPLY_SA`, `DEV_APPROVAL_CONFIGURED`; `gh api repos/Tagwuid/infra/environments -q '.environments[].name'`
-shows `dev` (team plan 6.2: Environments are only `dev` / `prod`).
+Check: `gh variable list --repo Tagwuid/infra` shows `DEV_GCP_PROJECT_ID`, `DEV_TF_STATE_BUCKET`,
+`DEV_WIF_PROVIDER`, `DEV_TF_PLAN_SA` and `DEV_TF_APPLY_SA`. This API call shows the configured
+environment:
+
+```sh
+gh api repos/Tagwuid/infra/environments -q '.environments[].name'
+```
 
 ## 6. Verify end to end
 
-Open any PR. `terraform-pr` must show `terraform / static checks` green and `terraform / plan dev`
-running a real plan (not the "skipped" notice). The plan comment must not contain secret values
-(Terraform redacts sensitive values; Cloudflare IDs are masked by GitHub).
+Open a PR, including a docs-only PR. The `terraform-checks` job must report a result; same-repository
+PRs also run the read-only dev plan, while fork PRs skip the plan and never receive secrets. Check
+that the plan uses the `DEV_*` variables and does not expose secret values.
+
+After merging to `main`, `terraform-apply` creates and saves a plan without an environment approval.
+Review its run summary, then manually dispatch `terraform-apply` on `main` with `environment=dev` and
+`action=apply`. The workflow downloads only the saved plan for that commit and environment.
+
+## 7. Main branch protection
+
+Require pull requests and require the single `terraform-checks` status check before merge. The
+workflow runs on every PR so this check also reports on changes that do not touch Terraform. Keep
+strict status checks enabled if the team wants the PR branch to be up to date with `main`; restrict
+force pushes and branch deletion according to repository policy. Run
+`scripts/configure-github.sh --apply` to configure the `terraform-checks` requirement in the existing
+`Protect main` ruleset.
 
 ## Failure recovery
 
 | Symptom | Cause and fix |
 |---|---|
 | `SERVICE_DISABLED` / `has not been used in project` | API not enabled or still propagating: step 1, wait 2-5 minutes, retry |
-| `409 ... bucket name already exists` | Bucket names are global. Use the D2-suffixed project ID or `-var=bucket_name=...`, and set the same name in `TF_STATE_BUCKET` |
+| `409 ... bucket name already exists` | Bucket names are global. Use the D2-suffixed project ID or `-var=bucket_name=...`, and set the same name in `DEV_TF_STATE_BUCKET` |
 | Lost local state before step 2's migration | `terraform import google_storage_bucket.terraform_state "$STATE_BUCKET"` with the local override in place, then migrate |
 | `Error acquiring the state lock` | Someone else is running. Never `force-unlock` unless you know that run is dead |
 | `409 ... workload identity pool already exists` / `is deleted` | Deleted pools are kept for 30 days: `gcloud iam workload-identity-pools undelete tagwuid-github --location=global`, then `terraform import` |
-| `403` in the GitHub auth step | Wrong `WIF_PROVIDER`/SA variable, workflow not on `main`, job not in Environment `dev`, or IAM still propagating (up to 7 minutes) |
+| `403` in the GitHub auth step | Wrong `DEV_WIF_PROVIDER`/service-account variable, apply job not on `main` or in Environment `dev`, or IAM still propagating (up to 7 minutes) |
 | `Permission 'iam.serviceAccounts.getAccessToken' denied` | The token did not match a binding; compare the run's repo/ref/environment with the README of `bootstrap/wif` |
 | Org policy blocks `allUsers` (`api`, `live`) or WIF | Ask the org admin for an exception for `tagwuid-dev`; do not work around it |
 

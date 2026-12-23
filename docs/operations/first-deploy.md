@@ -27,7 +27,9 @@ is **not** expected: stop and investigate.
 ## 1. Stages
 
 Each stage is one PR (or the existing task PRs in this order). Merging a PR triggers
-`terraform-apply`: a plan runs, then the `apply` job waits for approval in Environment `dev`.
+`terraform-apply`, which plans the `main` commit and saves the plan without an environment approval.
+Review its run summary, then manually dispatch `terraform-apply` on `main` with `environment=dev` and
+`action=apply`. The `dev` Environment and WIF restriction scope the apply identity to `main`.
 
 | Stage | Merges | Creates | Inspect in the plan |
 |---|---|---|---|

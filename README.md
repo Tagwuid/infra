@@ -27,17 +27,26 @@ exact `required_version`, and CI reads the file.
 
 ## How changes reach the cloud
 
-1. Open a PR. `terraform-pr` runs fmt, validate, tests and linters, then a read-only `plan` once
-   the GitHub variables from [`docs/operations/bootstrap.md`](./docs/operations/bootstrap.md) exist.
-2. After review and squash merge, `terraform-apply` re-plans and waits for approval in the
-   GitHub Environment `dev` before applying. Nobody applies `environments/` from a laptop.
+1. Open any PR. `terraform-pr` runs fmt, validate, bootstrap tests and linters; the single required
+   `terraform-checks` job reports even for docs-only changes. Same-repository PRs also run a
+   read-only dev plan using the `DEV_*` variables from
+   [`docs/operations/bootstrap.md`](./docs/operations/bootstrap.md); fork plans are skipped.
+2. After review and squash merge, `terraform-apply` automatically plans the `main` commit and saves
+   the plan in the private state bucket. Review its run summary, then manually dispatch
+   `terraform-apply` on `main` with `environment=dev` and `action=apply`; the dev Environment and
+   WIF restriction limit apply credentials to `main`. Nobody applies `environments/` from a laptop.
 3. Images are built in `backend` and `ai` and deployed by `deploy` with an immutable SHA tag.
+
+Production is not configured in this change. The workflow accepts an environment input for future
+extension but currently exposes and validates only `dev`; no prod Terraform root, jobs, or variables
+are present.
 
 ## Never commit secrets
 
 This repository is public. Commit secret **names** and IAM relationships only. Never commit secret
 values, `.tfstate`, `.terraform/`, plan files, or `.tfvars` files with real values. Secret values are
-added to Secret Manager out of band; CI credentials live in GitHub Environment secrets.
+added to Secret Manager out of band; CI credentials live in GitHub repository and Environment
+secrets.
 
 ## Before the first bootstrap
 
